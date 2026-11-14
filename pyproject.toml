@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project]
+name = "lip3d-phoneme"
+version = "0.10.0"
+description = "Video to FLAME motion to uncertain phonemes to language decoding"
+requires-python = ">=3.10"
+dependencies = ["numpy>=1.24", "torch>=2.2", "torchvision>=0.17", "opencv-python-headless>=4.8", "scikit-image>=0.21", "cmudict>=1.0", "flashlight-text==0.0.7"]
+[project.optional-dependencies]
+extract = ["dlib>=19.24"]
+alignment = ["transformers==4.57.1", "ctc-segmentation==1.7.5"]
+mesh = ["torch>=2.6", "numpy>=2.0", "smplx==0.1.28", "timm==1.0.22", "einops==0.8.1"]
+mesh-prepare = ["chumpy==0.70", "six==1.17.0"]
+smirk = ["timm==1.0.22", "mediapipe==0.10.32"]
+visual-teacher = ["onnx==1.20.1", "onnxruntime==1.24.4"]
+test = ["pytest>=8"]
+mandarin = ["pypinyin==0.55.0", "dragonmapper==0.3.0", "jiwer==4.0.0", "jieba==0.42.1", "remotezip==0.12.3", "requests==2.32.5"]
+mandarin-alignment = ["onnxruntime==1.24.4", "sentencepiece==0.2.1", "kaldi-native-fbank==1.22.3", "ctc-segmentation==1.7.5", "soundfile==0.13.1", "scipy>=1.11"]
+articulatory = ["panphon==0.22.2", "scipy>=1.11"]
+audio-phone-targets = ["allosaurus==1.0.2", "ctc-segmentation==1.7.5"]
+duration-acceleration = ["numba>=0.62"]
+[project.scripts]
+lip3d = "lip3d.cli:main"
+[tool.setuptools.packages.find]
+where = ["src"]
+[tool.setuptools.package-data]
+"lip3d._vendor" = ["LICENSE.fairseq"]
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

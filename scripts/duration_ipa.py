@@ -1,0 +1,77 @@
+"""Train, calibrate and export duration-aware video IPA evidence."""
+from __future__ import annotations
+
+import argparse
+import json
+
+import torch
+
+from lip3d import duration_workflow as workflow
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--threads', type=int, default=2)
+    commands = parser.add_subparsers(dest='command', required=True)
+    for command in ('train', 'adapt'):
+        fit = commands.add_parser(command)
+        fit.add_argument('--manifest', required=True)
+        fit.add_argument('--output', required=True)
+        fit.add_argument('--device', default='auto')
+        fit.add_argument('--epochs', type=int, default=3)
+        fit.add_argument('--steps', type=int)
+        fit.add_argument('--rate', type=float, default=.001)
+        fit.add_argument('--seed', type=int, default=0)
+        fit.add_argument('--initialize', required=command == 'adapt')
+        fit.add_argument('--budget-seconds', type=float)
+        fit.add_argument('--validation')
+        if command == 'train':
+            fit.add_argument('--inventory')
+            fit.add_argument('--timing-hints')
+            fit.add_argument('--event-hints')
+            fit.add_argument('--hold-context', type=float)
+            fit.add_argument('--warmup-steps', type=int, default=0)
+    capture = commands.add_parser('capture')
+    capture.add_argument('--manifest', required=True)
+    capture.add_argument('--output', required=True)
+    capture.add_argument('--landmarks', required=True)
+    geometry = capture.add_mutually_exclusive_group(required=True)
+    geometry.add_argument('--geometry-checkpoint')
+    geometry.add_argument('--appearance-only', action='store_true',
+                          help='capture mouth appearance with geometry marked unavailable')
+    capture.add_argument('--device', default='auto')
+    capture.add_argument('--stem')
+    capture.add_argument('--batch-size', type=int, default=32)
+    predict = commands.add_parser('predict')
+    predict.add_argument('--manifest', required=True)
+    predict.add_argument('--checkpoint', required=True)
+    predict.add_argument('--output', required=True)
+    predict.add_argument('--device', default='auto')
+    predict.add_argument('--beam', type=int, default=32)
+    predict.add_argument('--top', type=int, default=8)
+    predict.add_argument('--block-size', type=int, default=128)
+    score = commands.add_parser('score')
+    score.add_argument('--path', required=True)
+    target = score.add_mutually_exclusive_group(required=True)
+    target.add_argument('--ipa')
+    target.add_argument('--units', nargs='*')
+    requests = commands.add_parser('text_requests')
+    requests.add_argument('--predictions', required=True)
+    requests.add_argument('--output', required=True)
+    requests.add_argument('--id-map', required=True)
+    args = vars(parser.parse_args())
+    command = args.pop('command')
+    torch.set_num_threads(args.pop('threads'))
+    if command in ('train', 'adapt'):
+        result = workflow.train(**args, personal=command == 'adapt')
+    elif command == 'capture':
+        from lip3d.duration_observations import capture_manifest
+        args.pop('appearance_only')
+        result = capture_manifest(**args)
+    else:
+        result = getattr(workflow, command)(**args)
+    print(json.dumps(result, ensure_ascii=False, allow_nan=False), flush=True)
+
+
+if __name__ == '__main__':
+    main()

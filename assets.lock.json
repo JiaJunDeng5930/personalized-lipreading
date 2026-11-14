@@ -1,0 +1,162 @@
+{
+  "spectre_model.tar": {
+    "group": "video",
+    "url": "https://drive.usercontent.google.com/download?id=1vmWX6QmXGPnXTXWFgj67oHzOoOmxBh6B&export=download&confirm=t",
+    "sha256": "ce159eb714f9f988156c5168b1f61e043f022a7fcc8700be29d67dad763b4651"
+  },
+  "landmarks.dat.bz2": {
+    "group": "video",
+    "url": "https://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2",
+    "sha256": "7d6637b8f34ddb0c1363e09a4628acb34314019ec3566fd66b80c04dda6980f5"
+  },
+  "s1.zip": {
+    "group": "s1",
+    "url": "https://zenodo.org/records/3625687/files/s1.zip?download=1",
+    "sha256": "2eec254832a87bb7158e8d26ec0f8f1020b79739d09ef3ae325d294b51ca41f8"
+  },
+  "s2.zip": {
+    "group": "s2",
+    "url": "https://zenodo.org/records/3625687/files/s2.zip?download=1",
+    "sha256": "f2fd5ec8ce1557d5b533404c1eaf2017eb1e3502f6a645ce7b9e7678bf729fca"
+  },
+  "alignments.zip": {
+    "group": "annotations",
+    "url": "https://zenodo.org/records/3625687/files/alignments.zip?download=1",
+    "sha256": "161bcf2548797e6cf0116541e8c76fdb34e014a1dd4d33d2909cb12e588232ee"
+  },
+  "Qwen3-1.7B-Q8_0.gguf": {
+    "group": "optional_llm",
+    "url": "https://huggingface.co/Qwen/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q8_0.gguf",
+    "sha256": "061b54daade076b5d3362dac252678d17da8c68f07560be70818cace6590cb1a"
+  },
+  "Qwen3-4B-Q4_K_M.gguf": {
+    "group": "llm",
+    "url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+    "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
+  },
+  "llama-b11960-bin-ubuntu-x64.tar.gz": {
+    "group": "llm",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b11960/llama-b11960-bin-ubuntu-x64.tar.gz",
+    "sha256": "31cc3a6bc638ac6c48dc4b1b74888f1eaadf3d14227c1e5f67daf9a49541d97a"
+  },
+  "s3.zip": {
+    "group": "s3",
+    "url": "https://zenodo.org/records/3625687/files/s3.zip?download=1",
+    "sha256": "8c5bcce808e044e674635d7ca3e677b83dd6d00205e5da443a0d50f7f50678e4"
+  },
+  "s4.zip": {
+    "group": "s4",
+    "url": "https://zenodo.org/records/3625687/files/s4.zip?download=1",
+    "sha256": "da3b006010483e218d39f0c306318c08c0013b3d08f24115b615611700b6de8b"
+  },
+  "s5.zip": {
+    "group": "s5",
+    "url": "https://zenodo.org/records/3625687/files/s5.zip?download=1",
+    "sha256": "5bab7cffd8d9cd636843d2529de27bb6c3cff4cc5eb3a0e0d8a2f1e8255d0c1e"
+  },
+  "wav2vec2-base-960h/config.json": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/config.json",
+    "sha256": "d3ec255c063d9f95057b553b19c20135b259875834a4fe9deb218a6be25b4cf3"
+  },
+  "wav2vec2-base-960h/model.safetensors": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/model.safetensors",
+    "sha256": "8aa76ab2243c81747a1f832954586bc566090c83a0ac167df6f31f0fa917d74a"
+  },
+  "wav2vec2-base-960h/preprocessor_config.json": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/preprocessor_config.json",
+    "sha256": "b225d617c025463b9e157e06afea8b90dc7078fc70b013c533328423e0486b4a"
+  },
+  "wav2vec2-base-960h/special_tokens_map.json": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/special_tokens_map.json",
+    "sha256": "bb7068de1150661a10b55f9e4b12a0e77af8bf91f5e45e1b58afaf1d0e17f675"
+  },
+  "wav2vec2-base-960h/tokenizer_config.json": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/tokenizer_config.json",
+    "sha256": "dc790594f5bc351a4311c6624f40acd95850d4aaf2a5cb3c656c9b610720b608"
+  },
+  "wav2vec2-base-960h/vocab.json": {
+    "group": "alignment",
+    "url": "https://huggingface.co/facebook/wav2vec2-base-960h/resolve/22aad52d435eb6dbaf354bdad9b0da84ce7d6156/vocab.json",
+    "sha256": "19727f8944fe6459fc3f240ae2c198395b740f6a029bd23e06656266b83bcf64"
+  },
+  "s7.zip": {
+    "group": "s7",
+    "url": "https://zenodo.org/api/records/3625687/files/s7.zip/content",
+    "sha256": "f2a2e54a1e015510f1d08a3bba2bd4e0f6700fdaaef8660fe452b0d1f4ce93c2"
+  },
+  "s8.zip": {
+    "group": "s8",
+    "url": "https://zenodo.org/api/records/3625687/files/s8.zip/content",
+    "sha256": "dcc76c17828130ad8d5fc1cc74d729966dd9e2f7dd2375fd55a78795ece8beaa"
+  },
+  "s14.zip": {
+    "group": "s14",
+    "url": "https://zenodo.org/api/records/3625687/files/s14.zip/content",
+    "sha256": "70c1b3bc8bb97c212f12ab86bb5be5bbadb3c19f247bd604d29212db2224af79"
+  },
+  "s9.zip": {
+    "group": "s9",
+    "url": "https://zenodo.org/api/records/3625687/files/s9.zip/content",
+    "sha256": "20ca5c96645c4c2d350b7284a429ab01a67163259fda06eff1678230f441a3a7"
+  },
+  "s16.zip": {
+    "group": "s16",
+    "url": "https://zenodo.org/api/records/3625687/files/s16.zip/content",
+    "sha256": "e4c52228b720b562841fceebaf02f33dfb3950b984e5e727d82060241583d640"
+  },
+  "s15.zip": {
+    "group": "s15",
+    "url": "https://zenodo.org/api/records/3625687/files/s15.zip/content",
+    "sha256": "c57c8d0bb70a563c2949ba1ef01726884b281730a61c860cedacf93059a67761"
+  },
+  "s13.zip": {
+    "group": "s13",
+    "url": "https://zenodo.org/api/records/3625687/files/s13.zip/content",
+    "sha256": "a0153a45c25081806bd96780ab967450582feabc0551e64441b711c0ba8aff92"
+  },
+  "s12.zip": {
+    "group": "s12",
+    "url": "https://zenodo.org/api/records/3625687/files/s12.zip/content",
+    "sha256": "6497b325bc070ba18fdef13aca7140d020ef2b8fd54d1647ecc1cef33c5a2505"
+  },
+  "s10.zip": {
+    "group": "s10",
+    "url": "https://zenodo.org/api/records/3625687/files/s10.zip/content",
+    "sha256": "d7c4f499733ae6b57aa2d6e8b9b8693e40eacea9a7dafc33d6b7cbaab690ea63"
+  },
+  "s11.zip": {
+    "group": "s11",
+    "url": "https://zenodo.org/api/records/3625687/files/s11.zip/content",
+    "sha256": "c7136ddf6ccf567fe4e92f3727aeb574d6fc6466e2f9009b0e24847cc5c45f52"
+  },
+  "TFHP-MouthToSpeech.zip": {
+    "group": "mesh",
+    "url": "https://download.is.tue.mpg.de/thunder/models/mesh_to_speech/TFHP-MouthToSpeech.zip",
+    "sha256": "11522d283355158571eb137810e5f1fd5efcff276f02b1cd1ddb410f3a5e56fc"
+  },
+  "FLAME.zip": {
+    "group": "mesh",
+    "url": "https://download.is.tue.mpg.de/thunder/assets/talking_head/FLAME.zip",
+    "sha256": "a7d764717f4e8f429fa930e6cf001838cebb1bd7aa66fc3a01877db0812eef89"
+  },
+  "SMIRK_em1.pt": {
+    "group": "mandarin-video",
+    "url": "https://drive.usercontent.google.com/download?id=1T65uEd9dVLHgVw5KiUYL66NUee-MCzoE&export=download&confirm=t",
+    "sha256": "26b234e3cc31a5de226bcba4321bb5d7343a2ad48234c028b57a1c2f8c2d22d0"
+  },
+  "face_landmarker.task": {
+    "group": "mandarin-video",
+    "url": "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task",
+    "sha256": "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff"
+  },
+  "sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03.tar.bz2": {
+    "group": "mandarin-alignment",
+    "url": "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/sherpa-onnx-zipformer-ctc-zh-int8-2025-07-03.tar.bz2",
+    "sha256": "f3ad1814fea34c407eab0cc3df6f6b625419ac9a60d8aebd8efe772a8e85ef67"
+  }
+}

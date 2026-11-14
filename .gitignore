@@ -1,0 +1,15 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+work/
+assets/
+third_party/
+dist/
+
+# Local research artifacts supplied with the development checkout.
+/checkpoints/
+/training_state_v09/
+/reports/
+/results/

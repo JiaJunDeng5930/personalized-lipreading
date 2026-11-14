@@ -1,0 +1,58 @@
+# 本地开发
+
+项目研究的是短时个人校准。用户按提示朗读几分钟，模型用这些视频和已知读材适应个人动作，部分方法用校准录音辅助对齐。查询只读取画面，三维面部运动模型给出带不确定性的 IPA 候选，语言模型结合上下文恢复文字。目标是新用户在未读过的句子上达到低于 5% 的整链错误率，中文按字计算，英文按词计算。
+
+中文 v0.10 用同一位开发说话人的 16 段材料做约三分钟校准，在另外 20 段材料上评估音素。其中五段进入文字盲读，字错误率约 95%–99%。共享运动模型提高了正确音素序列的概率，距离可用的文字转写仍有明显差距。英文的独立实验见 [英文流程](english-workflow.md)。当前缓存来自已有的朗读录像，真正静默发音和从摄像头到文字的设备端体验仍需单独验证。
+
+## 安装开发环境
+
+以下命令都从项目根目录运行。Apple Silicon 使用 Python 3.12，安装音素对齐依赖时需要本机的 C 编译工具。已有 `.venv` 时可直接激活。
+
+```bash
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-macos.txt
+```
+
+Linux x86_64 的 CPU 环境使用 [requirements-cpu.txt](../requirements-cpu.txt)。安装该清单后，运行 `python -m pip install -e '.[test,mandarin,articulatory,audio-phone-targets]'`。
+
+## 复跑中文 v0.10 基线
+
+这一流程使用项目目录中已有的训练状态、三维运动和权重。基座用指定朗读的已对齐音素目标做个人适配。查询清单只提供样本身份和运动文件等元数据，参考文字只在评分时读取。
+
+```bash
+source .venv/bin/activate
+baseline=checkpoints/ipa/v10/shared_motion/trajectory_history
+state=training_state_v09
+run=work/v10-baseline
+mkdir -p "$run"
+
+python scripts/learn_shared_speaker_motion.py adapt \
+  --prepared-path "$state/audio_teacher/calibration_duration.pt" \
+  --checkpoint "$baseline/base.pt" \
+  --output "$run/personal.pt"
+
+python scripts/learn_shared_speaker_motion.py predict \
+  --manifest "$state/query_available.jsonl" \
+  --checkpoint "$run/personal.pt" \
+  --output "$run/predictions"
+
+python scripts/learn_shared_speaker_motion.py evaluate \
+  --prediction-directory "$run/predictions" \
+  --references results/ipa/protocol/development/175/references.jsonl \
+  --manifest "$state/query_available.jsonl" \
+  --checkpoint "$run/personal.pt" \
+  --output "$run/phone_metrics.json"
+```
+
+`predictions/` 内的 NPZ 保存音素概率。上面的评分以音素为单位。文字识别需要把匿名的音素证据交给未接触原文的语言模型，再按 [中文评估流程](mandarin.md) 评分。本地 v0.10 报告 `results/ipa/personal_v10/RESULTS.md` 记录了原有的音素和文字结果及续训命令。
+
+运行现有测试使用 `python -m pytest -q`。测试中需要外部录像或预训练模型的部分会按 [测试说明](../tests/README.md) 跳过，提供对应资料后可启用。
+
+## 源码和实验资料
+
+- `src/lip3d/` 是实现，`scripts/` 提供训练、校准、预测与评分入口，`docs/adr/` 记录设计选择。
+- 本地研究工作区从 `work/experiments/README.md` 进入。每项实验在索引中记录假设、配对基线、运行命令与证据位置。实验脚本、清单、预测、检查点和报告保存在本地。历史发布资料沿用 `results/`、`reports/`、`checkpoints/` 和 `training_state_v09/` 的相对路径。
+- 从原视频重建运动需要另行取得数据和上游模型。中文见 [SMIRK 提取步骤](../README.md#历史基线的校准与预测) 和 [输入契约](mandarin.md)，英文见 [英文流程](english-workflow.md)。[资产清单](../assets.lock.json) 记录可按校验值取得的依赖。第三方资产和派生数据按各自来源的许可使用。
+
+[后续工程方法](lipreading_convergent_engineering_method.md) 描述了怎样先在同样的纯视觉查询条件下验证参考系统，再检验短时校准能否达到它的表现。参考系统和主动选句方案仍待验证。
