@@ -13,14 +13,24 @@ import torch
 from torch.nn.utils.rnn import pad_sequence
 
 from .common import read_jsonl, save_json, seed_all, sha256, write_jsonl
-from .ctc import collapse
+from .ctc import collapse, logadd
 from .data import features, load_motion, training_features
 from .mandarin import (label_version, PronunciationDecoder, normalize_text, pronunciation,
                        pronunciation_tokens, symbols, tokens_to_pinyin)
-from .mandarin_temporal import build_mandarin_model
+from .mandarin_temporal import HistoryTemporalCTC, build_mandarin_model
 
 
 GEOMETRY_KEYS = ('extractor', 'checkpoint_sha256', 'landmark_sha256', 'preprocessing')
+CTC_CHECKPOINT_SCHEMA = 'lip3d.mandarin-ctc.v1'
+HISTORY_CHECKPOINT_SCHEMA = 'lip3d.mandarin-history-ctc.v1'
+
+
+def checkpoint_architecture(state):
+    architecture = state.get('architecture', 'gru')
+    expected = HISTORY_CHECKPOINT_SCHEMA if architecture == 'history-ctc' else CTC_CHECKPOINT_SCHEMA
+    if state['schema'] != expected:
+        raise ValueError('Mandarin checkpoint schema and architecture mismatch')
+    return architecture
 
 
 def geometry_identity(path):
@@ -123,6 +133,14 @@ def _batch(pairs, augment):
 
 def _loss(model, batch):
     x, lengths, target, target_lengths = batch
+    if isinstance(model, HistoryTemporalCTC):
+        sequences = target.tolist()
+        start = 0
+        scores = []
+        for distribution, phones in zip(model(x, lengths), target_lengths.tolist(), strict=True):
+            scores.append(distribution.sequence_logprobs([sequences[start:start + phones]])[0])
+            start += phones
+        return -torch.stack(scores).sum() / target_lengths.sum()
     logits = model(x, lengths)
     return torch.nn.functional.ctc_loss(logits.log_softmax(-1).transpose(0, 1),
         target, lengths, target_lengths, blank=0, reduction='sum',
@@ -146,7 +164,7 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
           lr=.001, seed=6143, base=None, budget_seconds=300.0,
           prompt_overhead_seconds=1.0, span_weight=0.0, span_warmup_steps=0, width=64, hidden=64,
           layers=2, normalization='speaker', augment=True, initialize=None,
-          architecture=None, source_normalization=None):
+          architecture=None, source_normalization=None, freeze_visual=False):
     # DEFENSE: public numeric controls define finite optimization and reading bounds.
     if (steps < 0 or batch_size < 1 or not np.isfinite(lr) or lr <= 0 or
         not np.isfinite(budget_seconds) or budget_seconds <= 0 or
@@ -178,8 +196,10 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
     config = dict(input_dim=2 * geometry['dimension'], width=width, layers=layers,
                   dropout=.1, symbols=len(alphabet))
     previous = None
+    add_history = False
     if base or initialize:
         previous = torch.load(base or initialize, map_location='cpu', weights_only=True)
+        previous_architecture = checkpoint_architecture(previous)
         personal_readings = previous.get('normalization_reading_ids')
         if previous.get('base_sha256') is not None:
             personal_readings = previous['training_ids']
@@ -190,29 +210,40 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
             raise ValueError('Personal continuation requires the same calibration reading set')
         # DEFENSE: changing the unit inventory or face reconstruction changes the
         # meaning of the learned classifier even when parameter shapes agree.
-        if (previous['schema'] != 'lip3d.mandarin-ctc.v1' or previous['unit'] != unit or
+        if (previous['unit'] != unit or
             previous['symbols'] != alphabet or previous['label_version'] != label_version(unit) or
             previous['geometry_identity'] != geometry):
             raise ValueError('Mandarin base unit/alphabet/geometry mismatch')
-        previous_architecture = previous.get('architecture', 'gru')
         previous_normalization = previous.get('source_normalization', 'pooled')
+        add_history = architecture == 'history-ctc' and previous_architecture == 'temporal'
         # DEFENSE: CLI continuation may request a different architecture or input
         # coordinate meaning from the supplied learned checkpoint.
-        if ((architecture is not None and architecture != previous_architecture) or
+        if ((architecture is not None and architecture != previous_architecture and not add_history) or
                 (source_normalization is not None and source_normalization != previous_normalization)):
             raise ValueError('Continuation requires the checkpoint architecture and source normalization')
-        architecture, source_normalization = previous_architecture, previous_normalization
+        architecture = architecture if add_history else previous_architecture
+        source_normalization = previous_normalization
         config = previous['config']
     else:
         architecture = architecture or 'gru'
         source_normalization = source_normalization or 'pooled'
         if architecture == 'gru':
             config['hidden'] = hidden
+    if architecture == 'history-ctc' and unit != 'ipa':
+        raise ValueError('History CTC supports IPA only')
+    if freeze_visual and (architecture != 'history-ctc' or previous is None):
+        raise ValueError('Freezing visual parameters requires an initialized history-ctc model')
     model = build_mandarin_model(architecture, config)
     cfg = model.config
     stats = _statistics(items)
     if previous:
-        model.load_state_dict(previous['model'], strict=True)
+        if add_history:
+            missing, unexpected = model.load_state_dict(previous['model'], strict=False)
+            expected = {f'history_ctc.{key}' for key in model.history_ctc.state_dict()}
+            if set(missing) != expected or unexpected:
+                raise ValueError('Expected a complete visual temporal checkpoint when adding IPA history')
+        else:
+            model.load_state_dict(previous['model'], strict=True)
         old_stats = {k: v.numpy() if isinstance(v, torch.Tensor) else v
                      for k, v in previous['stats'].items()}
         if source_normalization == 'speaker':
@@ -237,11 +268,15 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
     out = Path(output)
     out.mkdir(parents=True, exist_ok=True)
     rng = np.random.default_rng(seed)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=.0001)
     model.train()
+    if freeze_visual:
+        for visual in (model.project, model.temporal, model.head):
+            visual.requires_grad_(False).eval()
+    optimizer = torch.optim.AdamW((p for p in model.parameters() if p.requires_grad), lr=lr, weight_decay=.0001)
 
     def checkpoint_state(completed_steps):
-        return dict(schema='lip3d.mandarin-ctc.v1', model=model.state_dict(),
+        schema = HISTORY_CHECKPOINT_SCHEMA if isinstance(model, HistoryTemporalCTC) else CTC_CHECKPOINT_SCHEMA
+        return dict(schema=schema, model=model.state_dict(),
             config=asdict(cfg), architecture=architecture, source_normalization=source_normalization,
             unit=unit, symbols=alphabet, label_version=label_version(unit),
             geometry_identity=geometry,
@@ -250,7 +285,7 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
             training_ids=[r['id'] for r in selected], manifest_sha256=sha256(manifest),
             base_sha256=sha256(base) if base else None,
             initializer_sha256=sha256(initialize) if initialize else None,
-            completed_steps=completed_steps,
+            completed_steps=completed_steps, freeze_visual=freeze_visual,
             **({'normalization_reading_ids': personal_reading_ids}
                if personal_reading_ids is not None else {}))
 
@@ -306,6 +341,7 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
         steps=steps, batch_size=batch_size, learning_rate=lr, seed=seed,
         span_weight=span_weight, span_warmup_steps=span_warmup_steps,
         parameters=sum(p.numel() for p in model.parameters()),
+        freeze_visual=freeze_visual,
         recorded_seconds=seconds, prompt_overhead_seconds=len(items)*prompt_overhead_seconds,
         total_calibration_seconds=reading_seconds if base else None,
         budget_seconds=budget_seconds if base else None,
@@ -333,14 +369,16 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
             round(window_seconds * state['frame_rate']) < 1):
         raise ValueError('Prediction window must contain at least one frame')
     # DEFENSE: English recognizer checkpoints use a different pronunciation contract.
-    if state['schema'] != 'lip3d.mandarin-ctc.v1':
-        raise ValueError('Expected Mandarin motion checkpoint')
+    architecture = checkpoint_architecture(state)
     alphabet, unit = state['symbols'], state['unit']
-    model = build_mandarin_model(state.get('architecture', 'gru'), state['config'])
+    if architecture == 'history-ctc' and (unit != 'ipa' or alphabet != symbols('ipa')):
+        raise ValueError('History CTC checkpoint requires the matching IPA inventory')
+    model = build_mandarin_model(architecture, state['config'])
     model.load_state_dict(state['model'], strict=True)
     model.eval()
     stats = {k: v.numpy() if isinstance(v, torch.Tensor) else v for k, v in state['stats'].items()}
-    decoder = PronunciationDecoder(unit, alphabet, beam)
+    history = isinstance(model, HistoryTemporalCTC)
+    decoder = None if history else PronunciationDecoder(unit, alphabet, beam)
     out = Path(output)
     (out / 'posteriors').mkdir(parents=True, exist_ok=True)
     predictions, mapping = [], {}
@@ -351,21 +389,35 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
         if identity != state['geometry_identity']:
             raise ValueError(f'Geometry identity mismatch: {row["id"]}')
         inputs = torch.from_numpy(features(raw, stats))[None]
+        readout = model.encode if history else model
         if window_seconds is None:
-            logits = model(inputs, torch.tensor([len(raw)]))
+            observed = readout(inputs, torch.tensor([len(raw)]))
         else:
             from .mandarin_phone_transfer import windowed_logits
-            logits = windowed_logits(model, inputs, round(window_seconds * state['frame_rate']))
-        log_probs = logits.log_softmax(-1)[0].numpy()
+            observed = windowed_logits(readout, inputs, round(window_seconds * state['frame_rate']))
         opaque = str(uuid.uuid5(uuid.NAMESPACE_URL, 'lip3d-mandarin:' + row['id']))
         filename = hashlib.sha256(row['id'].encode()).hexdigest()[:16] + '.npz'
-        np.savez_compressed(out / 'posteriors' / filename, log_probs=log_probs,
-                            symbols=np.asarray(alphabet), timestamps=times)
-        # KNOWN LIMITATION: the finite lexicon beam can omit a legal greedy path
-        # (observed on fitted Mandarin readings). Export both so search insertions
-        # are distinguishable from a model fitting failure.
-        candidates, mass = decoder.decode(log_probs, top_n)
-        greedy = [alphabet[i] for i in collapse(log_probs.argmax(-1).tolist())]
+        posterior = out / 'posteriors' / filename
+        if history:
+            from .ipa_evidence import save_history_posterior
+
+            distribution = model.distribution(observed[0], model.head(observed)[0])
+            shortlist = distribution.decode(beam, top_n)
+            mass_log = logadd(*(item.log_probability for item in shortlist))
+            mass = float(np.exp(mass_log))
+            candidates = []
+            for item in shortlist:
+                tokens = [alphabet[i] for i in item.tokens]
+                candidates.append(dict(tokens=tokens, ipa=' '.join(tokens), log_probability=item.log_probability,
+                                       conditional_probability=float(np.exp(item.log_probability - mass_log))))
+            greedy = [alphabet[i] for i in distribution.greedy_tokens()]
+            save_history_posterior(posterior, distribution, alphabet, times, opaque)
+        else:
+            log_probs = observed.log_softmax(-1)[0].numpy()
+            np.savez_compressed(posterior, log_probs=log_probs, symbols=np.asarray(alphabet), timestamps=times)
+            # Export the greedy path independently of finite-beam search.
+            candidates, mass = decoder.decode(log_probs, top_n)
+            greedy = [alphabet[i] for i in collapse(log_probs.argmax(-1).tolist())]
         payload = dict(schema='lip3d.mandarin-posterior.v1', id=opaque, unit=unit,
             label_version=state['label_version'],
             tone_policy=('lexical dictionary tones modeled' if unit == 'tonal_syllable'
@@ -380,9 +432,14 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
                 alphabet='ARPABET transfer code; Pinyin option groups preserve unresolved Mandarin distinctions',
                 probability_semantics='CTC probabilities of distinct transfer-code sequences; no probability assigned among aliased Pinyin spellings')
         elif unit == 'ipa':
-            from .ipa_evidence import ipa_evidence_payload
+            from .ipa_evidence import HISTORY_PROBABILITY_SEMANTICS, ipa_evidence_payload
             from .phone_units import IPA_POLICY
-            payload.update(ipa_evidence_payload(log_probs, alphabet, times, opaque))
+            if history:
+                payload.update(schema='lip3d.ipa-history-evidence.v1',
+                    alphabet='International Phonetic Alphabet (IPA) segments',
+                    probability_semantics=HISTORY_PROBABILITY_SEMANTICS)
+            else:
+                payload.update(ipa_evidence_payload(log_probs, alphabet, times, opaque))
             payload['pronunciation_policy'] = IPA_POLICY
             del payload['greedy_pinyin']
         save_json(out / 'blind_payloads' / (opaque + '.json'), payload)

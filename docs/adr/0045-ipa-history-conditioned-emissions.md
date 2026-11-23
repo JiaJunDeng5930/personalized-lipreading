@@ -1,0 +1,19 @@
+# Condition IPA emissions on the visible movement and emitted history
+
+## Problem
+
+An IPA prefix changes which next sounds are plausible. The current research baseline gives a separately fitted pronunciation model the same weight everywhere during search. This reduces phoneme edits on development recordings, with no measured gain on preserving meaning. An earlier transducer jointly conditioned on video and history, but its decoded sequences omitted most expected emissions. The temporal segmentation already learned by the visual CTC path is valuable evidence to keep while testing history.
+
+## Recognition contract
+
+For a given frame, let the visual encoder provide its local features and the baseline CTC distribution over blank and phones. A path state retains its last emitted phone across blanks and whether the previous frame was blank. Use CTC's existing collapse rule. There are three possible actions: consume a blank, continue the last nonblank phone, or begin a new phone. The visual distribution determines blank and continuation probabilities for each state. The remaining mass belongs to a new emission. A trainable head receives the current visual features and the last emitted phone and distributes that mass over legal new phone identities. At the beginning, the history input is a distinguished start state. History updates only when a new phone is emitted. After a blank, a second occurrence of the same phone can be emitted again.
+
+The head models visual and history interactions directly inside the normalized next-phone distribution. Training and inference use the same conditional probabilities. Its neutral initialization reproduces the original CTC probability for every complete sequence. We retain the latent time alignments and differentiate the sum of the probabilities of all alignments of a known IPA sequence. The registered IPA alphabet, video timestamps and visual support bounds remain in force. Query inference consumes the video-derived representation alone. The saved probability representation can score any supplied valid IPA sequence exactly, with the candidate list a search approximation ordered by exact sequence scores. The downstream text reader receives IPA hypotheses and probabilities on the existing private-ID boundary.
+
+The conservation rule applies to transitions from a particular path state. Changing a phone's identity can change which phone counts as a continuation on later frames. The decoded sequence length can therefore change. Measure length and edits separately. Any remaining uncertainty over visible articulation is represented by multiple IPA sequences. This refines the IPA recognition scope of [ADR 0035](0035-visual-evidence-and-language-priors.md) while keeping word choice and text recovery downstream.
+
+## Evaluation and failure boundaries
+
+Enumerate short paths independently to check sequence mass, repeats across blanks, ordinary CTC equivalence at initialization, scored candidate order, and differentiability. Compare production entry points, including missing or incompatible checkpoints and empty hypotheses. Measure recognition on the same fixed open recordings and training budget with ordinary CTC and the archived pronunciation experiment as controls. Track omissions and active emissions separately to expose the old transducer's failure. Use fixed-packet subagent blind reading on development samples for meaning. Count preserved claims, omissions, changed claims, and unsupported additions. Source and personal reading transcripts may supervise training; query references are reserved for evaluation after predictions are locked.
+
+The local head is the smallest change that exercises the proposed dependency while preserving the timing mechanism. If it cannot improve specific meaning-bearing contrasts, inspect which alignments and phone odds changed before deciding whether to revise the objective, history representation or visual features.

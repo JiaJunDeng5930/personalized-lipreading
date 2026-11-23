@@ -84,6 +84,56 @@ def test_character_scoring_counts_missing_answers_as_deletions(tmp_path):
     assert "wer" in score and score["reference_words"] > 0
 
 
+def test_history_ctc_trains_adapts_and_exports_scores_without_query_labels(tmp_path):
+    import torch
+
+    metadata = dict(extractor='fixture', checkpoint_sha256='state', landmark_sha256='landmarks',
+                    preprocessing='test-only')
+    rng = np.random.default_rng(218)
+    manifests = {}
+    for split, speaker in [('train', 'source'), ('calibration', 'personal'), ('query', 'personal')]:
+        data = tmp_path / f'{split}.npz'
+        np.savez(data, expression=rng.normal(size=(20, 50)), pose=rng.normal(size=(20, 6)),
+                 timestamps=np.arange(20) / 25, metadata=json.dumps(metadata))
+        row = dict(id=split, speaker=speaker, split=split, features=str(data))
+        if split == 'query':
+            row.update(text='INVALID_QUERY_TEXT_123', audio='/invalid/wav',
+                       ipa=['WRONG_IPA'], word_spans=[{'start': -1}])
+        else:
+            row['text'] = '北京'
+        manifests[split] = write_rows(tmp_path / f'{split}.jsonl', [row])
+
+    base, adapted, predictions = (tmp_path / name for name in ('base', 'adapted', 'predictions'))
+    run_script('mandarin.py', 'train', '--manifest', manifests['train'], '--output', base,
+               '--architecture', 'history-ctc', '--steps', '2', '--batch-size', '1',
+               '--width', '8', '--layers', '1', '--no-augment')
+    run_script('mandarin.py', 'train', '--manifest', manifests['calibration'], '--output', adapted,
+               '--base', base / 'checkpoint.pt', '--steps', '1', '--batch-size', '1', '--no-augment',
+               '--freeze-visual')
+    original_weights = torch.load(base / 'checkpoint.pt', weights_only=True)['model']
+    fitted = torch.load(adapted / 'checkpoint.pt', weights_only=True)
+    assert fitted['freeze_visual']
+    assert torch.equal(original_weights['head.1.weight'], fitted['model']['head.1.weight'])
+    assert not torch.equal(original_weights['history_ctc.choices.weight'],
+                           fitted['model']['history_ctc.choices.weight'])
+    run_script('mandarin.py', 'predict', '--manifest', manifests['query'], '--output', predictions,
+               '--checkpoint', adapted / 'checkpoint.pt', '--beam', '8', '--top-n', '4',
+               '--window-seconds', '.4')
+    prediction, = read_rows(predictions / 'predictions.jsonl')
+    payload = json.loads((predictions / prediction['blind_payload']).read_text())
+    assert payload['schema'] == 'lip3d.ipa-history-evidence.v1'
+    assert 'ctc_lattice' not in payload
+    assert sum(item['conditional_probability'] for item in payload['candidates']) == pytest.approx(1.)
+    assert prediction['tokens'] == payload['candidates'][0]['tokens']
+    assert 'INVALID_QUERY_TEXT' not in json.dumps(payload)
+    references = write_rows(tmp_path / 'references.jsonl', [dict(id=payload['id'],
+        tokens=prediction['tokens'], evidence=str(predictions / prediction['posterior']))])
+    results = tmp_path / 'score.json'
+    run_script('score_ipa_evidence.py', '--manifest', references, '--output', results)
+    score = json.loads(results.read_text())['records'][0]['log_probability']
+    assert score == pytest.approx(payload['candidates'][0]['log_probability'], abs=2.e-5)
+
+
 @pytest.mark.parametrize("length,passed", [(20, False), (21, True)])
 def test_character_target_is_strictly_below_five_percent(tmp_path, length, passed):
     references = write_rows(tmp_path / "references.jsonl", [{"id": "threshold", "text": "中" * length}])

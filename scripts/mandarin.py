@@ -31,7 +31,9 @@ def main():
     training.add_argument('--width', type=int, default=64)
     training.add_argument('--hidden', type=int, default=64, help='GRU hidden size; applies only to gru')
     training.add_argument('--layers', type=int, default=2, help='GRU depth or temporal dilation cycles')
-    training.add_argument('--architecture', choices=['gru', 'temporal', 'articulatory'])
+    training.add_argument('--architecture', choices=['gru', 'temporal', 'articulatory', 'history-ctc'])
+    training.add_argument('--freeze-visual', action='store_true',
+                          help='Fit only the history head of an initialized history-ctc model')
     training.add_argument('--source-normalization', choices=['pooled', 'speaker'])
     training.add_argument('--normalization', choices=['speaker', 'source'], default='speaker')
     training.add_argument('--no-augment', dest='augment', action='store_false')

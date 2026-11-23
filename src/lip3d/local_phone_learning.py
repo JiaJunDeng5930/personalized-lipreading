@@ -35,6 +35,8 @@ def prepare(manifest, teacher, output, alignment_penalty=4.0):
     """Known training text supplies alignment supervision, never query features."""
     started = time.perf_counter()
     state = torch.load(teacher, map_location='cpu', weights_only=True)
+    if state['architecture'] == 'history-ctc':
+        raise ValueError('Local phone alignment requires a frame-independent IPA teacher checkpoint')
     network = build_mandarin_model(state['architecture'], state['config'])
     network.load_state_dict(state['model'])
     network.eval()

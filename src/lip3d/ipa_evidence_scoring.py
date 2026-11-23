@@ -9,7 +9,7 @@ import numpy as np
 
 from .common import read_jsonl, save_json, sha256
 from .ctc import sequence_logprob
-from .ipa_evidence import validate_ipa_distribution
+from .ipa_evidence import read_history_posterior, validate_ipa_distribution
 
 
 def _read_lattice(path, sample_id):
@@ -43,7 +43,11 @@ def score_evidence(manifest, output):
     records, evidence_hashes = [], {}
     for reference in references:
         evidence_path = manifest.parent / reference['evidence']
-        log_probs, symbols = _read_lattice(evidence_path, reference['id'])
+        history = evidence_path.suffix == '.npz'
+        if history:
+            distribution, symbols = read_history_posterior(evidence_path, reference['id'])
+        else:
+            log_probs, symbols = _read_lattice(evidence_path, reference['id'])
         tokens = reference['tokens']
         # DEFENSE: imported references must be token lists from this IPA alphabet;
         # a blank token or a text string would score a different event.
@@ -52,7 +56,9 @@ def score_evidence(manifest, output):
                        for token in tokens)):
             raise ValueError(f'Expected nonblank IPA reference tokens for {reference["id"]}')
         lookup = {symbol: index for index, symbol in enumerate(symbols)}
-        log_probability = sequence_logprob(log_probs, [lookup[token] for token in tokens])
+        target = [lookup[token] for token in tokens]
+        log_probability = (float(distribution.sequence_logprobs([target])[0]) if history
+                           else sequence_logprob(log_probs, target))
         # DEFENSE: a target can have no CTC path, for example more repeated
         # reference phones than available frames. Its log loss is infinite.
         if not math.isfinite(log_probability):

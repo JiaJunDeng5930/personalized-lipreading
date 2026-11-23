@@ -15,6 +15,14 @@ PROBABILITY_SEMANTICS = (
     'conditional weights are not empirical correctness probabilities.'
 )
 
+HISTORY_POSTERIOR_SCHEMA = 'lip3d.ipa-history-posterior.v1'
+HISTORY_PROBABILITY_SEMANTICS = (
+    'Model probabilities sum all alignments of history-conditioned CTC. The '
+    'blank and continuation events follow visual CTC; new phone identities '
+    'depend on current visual features and the last emitted IPA phone. '
+    'Conditional candidate weights are relative to the retained list.'
+)
+
 
 def validate_ipa_distribution(log_probs, symbols, timestamps, sample_id):
     """Validate array dimensions and identities shared by export and scoring."""
@@ -66,6 +74,48 @@ def ipa_evidence_payload(log_probs, symbols, timestamps, sample_id):
             ),
         ),
     )
+
+
+def save_history_posterior(path, distribution, symbols, timestamps, sample_id):
+    """Write complete transition data; the text handoff can stay compact."""
+    base, after_blank, after_phone = (tensor.detach().cpu().numpy()
+                                     for tensor in (distribution.base, distribution.after_blank,
+                                                    distribution.after_phone))
+    validate_ipa_distribution(base, symbols, timestamps, sample_id)
+    _validate_history_tables(base, after_blank, after_phone)
+    np.savez_compressed(path, schema=HISTORY_POSTERIOR_SCHEMA, id=sample_id,
+                        base=base, after_blank=after_blank, after_phone=after_phone,
+                        symbols=np.asarray(symbols), timestamps=timestamps)
+
+
+def read_history_posterior(path, sample_id):
+    import torch
+
+    from .history_ctc import HistoryDistribution
+
+    with np.load(path, allow_pickle=False) as data:
+        if str(data['schema']) != HISTORY_POSTERIOR_SCHEMA or str(data['id']) != sample_id:
+            raise ValueError(f'Expected matching history CTC posterior for {sample_id}')
+        base, after_blank, after_phone = [np.asarray(data[name], dtype=np.float64)
+                                         for name in ('base', 'after_blank', 'after_phone')]
+        symbols = data['symbols'].tolist()
+        validate_ipa_distribution(base, symbols, data['timestamps'], sample_id)
+    _validate_history_tables(base, after_blank, after_phone)
+    return HistoryDistribution(*(torch.from_numpy(x) for x in (base, after_blank, after_phone))), symbols
+
+
+def _validate_history_tables(base, after_blank, after_phone):
+    frames, count = base.shape
+    if count < 3 or after_blank.shape != (frames, count, count - 1) or after_phone.shape != after_blank.shape:
+        raise ValueError('History CTC posterior has mismatched transition shape')
+    ids = np.arange(1, count)
+    base_mass = np.exp(base)
+    blank_mass, continuation = base_mass[:, :1], base_mass[:, 1:]
+    if (not np.isneginf(after_phone[:, ids, ids - 1]).all()
+            or not np.allclose(after_blank[:, 0], after_phone[:, 0], atol=1.e-5)
+            or not np.allclose(np.exp(after_blank).sum(-1) + blank_mass, 1., atol=1.e-5)
+            or not np.allclose(np.exp(after_phone[:, 1:]).sum(-1) + blank_mass + continuation, 1., atol=1.e-5)):
+        raise ValueError('History CTC posterior transitions do not conserve probability')
 
 
 def export_evidence(posterior, sample_id, output):

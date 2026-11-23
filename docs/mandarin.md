@@ -62,6 +62,18 @@ preserving all learned weights. It uses a fresh optimizer and records the donor
 hash. This allows source training to overlap extraction of later source batches;
 it does not turn source rows into personal calibration or bypass a reading budget.
 
+`--architecture history-ctc` trains an IPA temporal model that uses the video and
+each candidate's last emitted phone to predict the identity of a new phone. The
+model keeps the CTC clock for blanks and continuing phones. To start from an
+existing temporal IPA checkpoint, pass `--architecture history-ctc` with
+`--initialize` or `--base`. The new head initially assigns the same sequence
+probabilities as the visual model; the sequence loss trains the two parts
+together. Add `--freeze-visual` to an initialized model to fit just that head
+while preserving the visual projection and using it in evaluation mode.
+`predict` exports a compact anonymous IPA candidate list and a
+lossless history posterior in `posteriors/`. The posteriors give exact sequence
+scores even for candidates omitted by search.
+
 `--unit ipa` uses 42 broad IPA segments and the CTC blank. Affricates and their
 aspiration remain atomic, for example `t͡ɕʰ`; vowel transitions use successive
 segments. The inventory is fixed by a pinned pronunciation resource, independent

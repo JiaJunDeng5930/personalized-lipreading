@@ -4,6 +4,7 @@ from dataclasses import dataclass
 import torch
 from torch import nn
 
+from .history_ctc import HistoryCTC
 from .model import ModelConfig, MotionCTC, TemporalBlock
 
 
@@ -43,6 +44,21 @@ class ParallelTemporalCTC(nn.Module):
         return self.head(self.encode(x, lengths))
 
 
+class HistoryTemporalCTC(ParallelTemporalCTC):
+    def __init__(self, config):
+        super().__init__(config)
+        self.history_ctc = HistoryCTC(config.width, config.symbols)
+
+    def distribution(self, features, logits):
+        return self.history_ctc(features, logits)
+
+    def forward(self, x, lengths):
+        encoded = self.encode(x, lengths)
+        logits = self.head(encoded)
+        return tuple(self.distribution(features[:length], scores[:length])
+                     for features, scores, length in zip(encoded, logits, lengths.tolist(), strict=True))
+
+
 def build_mandarin_model(architecture, config):
     if architecture == 'articulatory':
         from .articulatory_model import ArticulatoryHead
@@ -51,5 +67,6 @@ def build_mandarin_model(architecture, config):
     config_type, model_type = {
         'gru': (ModelConfig, MotionCTC),
         'temporal': (TemporalConfig, ParallelTemporalCTC),
+        'history-ctc': (TemporalConfig, HistoryTemporalCTC),
     }[architecture]
     return model_type(config_type(**config))

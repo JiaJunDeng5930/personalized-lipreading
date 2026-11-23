@@ -17,11 +17,12 @@ Each manifest line is an object:
 ```
 
 `evidence` is relative to the reference manifest's directory, or an absolute path.
-Its `id` must match the reference row. The JSON must have the public
-`lip3d.ipa-evidence.v1` schema exported by `scripts/ipa_evidence.py export` or IPA
-`scripts/mandarin.py predict`. Reference tokens must name nonblank symbols in that
-file. An empty token list denotes the empty CTC sequence. Reference text and
-tokens are evaluation inputs only; they never enter the evidence exporter.
+Its `id` must match the reference row. Use the `lip3d.ipa-evidence.v1` JSON from
+`scripts/ipa_evidence.py export` or IPA `scripts/mandarin.py predict`. For a
+`history-ctc` checkpoint, use the prediction's `posteriors/*.npz` file, which
+contains the per-state transition distribution and the anonymous ID. Reference
+tokens must name nonblank symbols in that file. An empty token list denotes
+the empty CTC sequence. Reference tokens enter only this evaluation command.
 
 ## Interpretation
 
