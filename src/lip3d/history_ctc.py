@@ -1,6 +1,7 @@
 """Normalized history-conditioned IPA choices on the ordinary CTC path clock."""
 from dataclasses import dataclass
 from itertools import chain
+import math
 
 import numpy as np
 import torch
@@ -134,15 +135,25 @@ class HistoryCTC(nn.Module):
         ids = torch.arange(symbols)
         self.register_buffer('continuation', ids[:, None] == ids[None, 1:], persistent=False)
 
-    def forward(self, features, logits):
+    def forward(self, features, logits, observation_support=None):
         if features.ndim != 2 or logits.shape != (len(features), self.symbols) or not len(features):
             raise ValueError('Expected one nonempty sequence of video features and aligned IPA logits')
+        if observation_support is not None and (observation_support.dtype != torch.bool or
+                observation_support.shape != (len(features),) or observation_support.device != logits.device):
+            raise ValueError('Expected an aligned boolean vision support mask')
         if logits.dtype in (torch.float16, torch.bfloat16):
             logits = logits.float()
         base = logits.log_softmax(-1)
+        if observation_support is not None:
+            nonblank = base[:, 1:]
+            neutral = nonblank.logsumexp(-1, keepdim=True) - math.log(self.symbols - 1)
+            base = torch.cat((base[:, :1], torch.where(observation_support[:, None], nonblank, neutral)), dim=1)
         phones = base[:, None, 1:]
         interaction = torch.tanh(self.video(features)[:, None, :] + self.history.weight[None, :, :])
-        identity = phones + self.choices(interaction)
+        adjustment = self.choices(interaction)
+        if observation_support is not None:
+            adjustment = adjustment.masked_fill(~observation_support[:, None, None], 0.)
+        identity = phones + adjustment
         blank_mass = phones.logsumexp(-1, keepdim=True)
         phone_mass = phones.masked_fill(self.continuation, -torch.inf).logsumexp(-1, keepdim=True)
         after_blank = identity.log_softmax(-1) + blank_mass

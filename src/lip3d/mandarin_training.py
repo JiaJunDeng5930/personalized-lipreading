@@ -14,7 +14,7 @@ from torch.nn.utils.rnn import pad_sequence
 
 from .common import read_jsonl, save_json, seed_all, sha256, write_jsonl
 from .ctc import collapse, logadd
-from .data import features, load_motion, training_features
+from .data import features, load_motion, motion_observation_support, training_features
 from .mandarin import (label_version, PronunciationDecoder, normalize_text, pronunciation,
                        pronunciation_tokens, symbols, tokens_to_pinyin)
 from .mandarin_temporal import HistoryTemporalCTC, build_mandarin_model
@@ -66,7 +66,13 @@ def load_observation(row):
     return raw, times, identity
 
 
-def _load_items(rows, unit, alphabet, geometry, span_weight=0.0):
+def observation_support(row, times):
+    # A mesh cache has its own support and temporal footprint. The SMIRK
+    # detector status alone does not establish that the mesh feature is absent.
+    return None if 'mesh_features' in row else motion_observation_support(row['features'], times)
+
+
+def _load_items(rows, unit, alphabet, geometry, span_weight=0.0, with_support=False):
     lookup = {token: index for index, token in enumerate(alphabet)}
     items = []
     for row in rows:
@@ -80,7 +86,8 @@ def _load_items(rows, unit, alphabet, geometry, span_weight=0.0):
         # DEFENSE: an external transcript may be longer than any possible CTC path.
         if required > len(raw):
             raise ValueError(f'CTC impossible for recording {row["id"]}')
-        spans = []
+        observed = observation_support(row, times) if with_support else None
+        spans, span_observations = [], []
         if span_weight:
             # DEFENSE: an explicitly selected time-supervised experiment must
             # actually have source/calibration alignment observations.
@@ -107,37 +114,50 @@ def _load_items(rows, unit, alphabet, geometry, span_weight=0.0):
                 if hi - lo < minimum:
                     raise ValueError(f'Aligned syllable too short: {row["id"]}')
                 spans.append((raw[lo:hi], y))
+                span_observations.append(None if observed is None else observed[lo:hi])
         recorded = max(float(row.get('duration_seconds', 0.0)),
                        float(times[-1] - times[0] + 1 / geometry['frame_rate']))
-        items.append(dict(row=row, raw=raw, target=target, spans=spans, seconds=recorded))
+        items.append(dict(row=row, raw=raw, target=target, spans=spans, seconds=recorded,
+                          observed=observed, span_observations=span_observations))
     return items
 
 
 def _statistics(items):
-    frames = np.concatenate([item['raw'] for item in items]).astype(np.float64)
+    frames = np.concatenate([item['raw'] if item.get('observed') is None else item['raw'][item['observed']]
+                             for item in items]).astype(np.float64)
+    if not len(frames):
+        raise ValueError('No observed camera frames to fit motion statistics')
     return dict(mean=frames.mean(0).astype(np.float32),
                 std=np.maximum(frames.std(0), 1e-4).astype(np.float32), frames=len(frames))
 
 
-def _batch(pairs, augment):
-    xs, ys = [], []
-    for raw, target, stats in pairs:
+def _batch(pairs, augment, observations=None):
+    xs, ys, masks = [], [], []
+    paired_support = observations if observations is not None else [None] * len(pairs)
+    for (raw, target, stats), observed in zip(pairs, paired_support, strict=True):
         minimum = len(target) + int(np.sum(target[1:] == target[:-1]))
-        value = (training_features(raw, stats, minimum, speed_jitter=.1, time_mask=2)
-                 if augment else features(raw, stats))
+        if augment:
+            value = training_features(raw, stats, minimum, observation_support=observed)
+            if observed is not None:
+                value, observed = value
+        else:
+            value = features(raw, stats)
         xs.append(torch.from_numpy(value))
         ys.append(torch.from_numpy(target))
-    return (pad_sequence(xs, batch_first=True), torch.tensor([len(x) for x in xs]),
-            torch.cat(ys), torch.tensor([len(y) for y in ys]))
+        if observations is not None:
+            masks.append(torch.ones(len(value), dtype=torch.bool) if observed is None else torch.from_numpy(observed))
+    batch = (pad_sequence(xs, batch_first=True), torch.tensor([len(x) for x in xs]),
+             torch.cat(ys), torch.tensor([len(y) for y in ys]))
+    return (*batch, pad_sequence(masks, batch_first=True)) if masks else batch
 
 
 def _loss(model, batch):
-    x, lengths, target, target_lengths = batch
+    x, lengths, target, target_lengths, *support = batch
     if isinstance(model, HistoryTemporalCTC):
         sequences = target.tolist()
         start = 0
         scores = []
-        for distribution, phones in zip(model(x, lengths), target_lengths.tolist(), strict=True):
+        for distribution, phones in zip(model(x, lengths, *support), target_lengths.tolist(), strict=True):
             scores.append(distribution.sequence_logprobs([sequences[start:start + phones]])[0])
             start += phones
         return -torch.stack(scores).sum() / target_lengths.sum()
@@ -187,12 +207,6 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
         raise ValueError('Choose personal adaptation or source continuation, not both')
     alphabet = symbols(unit)
     _, _, geometry = load_observation(selected[0])
-    items = _load_items(selected, unit, alphabet, geometry, bool(span_weight or span_warmup_steps))
-    seconds = sum(item['seconds'] for item in items)
-    reading_seconds = seconds + len(items) * prompt_overhead_seconds
-    # DEFENSE: measured video/motion duration can exceed a requested reading plan.
-    if base and reading_seconds > budget_seconds + 1e-5:
-        raise ValueError(f'Calibration time budget exceeded: {reading_seconds:.3f}s > {budget_seconds:.3f}s')
     config = dict(input_dim=2 * geometry['dimension'], width=width, layers=layers,
                   dropout=.1, symbols=len(alphabet))
     previous = None
@@ -233,6 +247,14 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
         raise ValueError('History CTC supports IPA only')
     if freeze_visual and (architecture != 'history-ctc' or previous is None):
         raise ValueError('Freezing visual parameters requires an initialized history-ctc model')
+    history = architecture == 'history-ctc'
+    items = _load_items(selected, unit, alphabet, geometry, bool(span_weight or span_warmup_steps),
+                        with_support=history)
+    seconds = sum(item['seconds'] for item in items)
+    reading_seconds = seconds + len(items) * prompt_overhead_seconds
+    # DEFENSE: measured video/motion duration can exceed a requested reading plan.
+    if base and reading_seconds > budget_seconds + 1e-5:
+        raise ValueError(f'Calibration time budget exceeded: {reading_seconds:.3f}s > {budget_seconds:.3f}s')
     model = build_mandarin_model(architecture, config)
     cfg = model.config
     stats = _statistics(items)
@@ -301,14 +323,16 @@ def train(manifest, output, unit='ipa', steps=1200, batch_size=8,
         picked = rng.choice(len(items), size=min(batch_size, len(items)), replace=False)
         batch_items = [items[int(i)] for i in picked]
         pairs = [(item['raw'], item['target'], item['stats']) for item in batch_items]
+        observed = [item['observed'] for item in batch_items] if history else None
         optimizer.zero_grad(set_to_none=True)
         warmup = step <= span_warmup_steps
-        whole_loss = None if warmup else _loss(model, _batch(pairs, augment))
+        whole_loss = None if warmup else _loss(model, _batch(pairs, augment, observed))
         short_loss = None
         if span_weight or warmup:
-            short = [(*item['spans'][int(rng.integers(len(item['spans'])))], item['stats'])
-                     for item in batch_items for _ in range(2)]
-            short_loss = _loss(model, _batch(short, augment))
+            chosen = [(item, int(rng.integers(len(item['spans'])))) for item in batch_items for _ in range(2)]
+            short = [(*item['spans'][i], item['stats']) for item, i in chosen]
+            short_support = [item['span_observations'][i] for item, i in chosen] if history else None
+            short_loss = _loss(model, _batch(short, augment, short_support))
         # Short known intervals teach local emissions without first discovering
         # a long sentence alignment. The later objective restores sequence context.
         loss = short_loss if warmup else whole_loss
@@ -390,6 +414,18 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
             raise ValueError(f'Geometry identity mismatch: {row["id"]}')
         inputs = torch.from_numpy(features(raw, stats))[None]
         readout = model.encode if history else model
+        support = observation_support(row, times) if history else None
+        if support is not None:
+            support_tensor = torch.from_numpy(support)[None, :, None]
+            # A difference uses the original previous camera frame even when
+            # its current sample is first in an overlapping prediction window.
+            inputs[:, 1:, inputs.shape[-1] // 2:].masked_fill_(~support_tensor[:, :-1], 0.)
+            inputs = torch.cat((inputs, support_tensor.to(inputs.dtype)), dim=-1)
+
+            def readout(packed, lengths):
+                encoded, observed = model.encode_with_support(packed[..., :-1], lengths, packed[..., -1].bool())
+                return torch.cat((encoded, observed[..., None].to(encoded.dtype)), dim=-1)
+
         if window_seconds is None:
             observed = readout(inputs, torch.tensor([len(raw)]))
         else:
@@ -401,7 +437,11 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
         if history:
             from .ipa_evidence import save_history_posterior
 
-            distribution = model.distribution(observed[0], model.head(observed)[0])
+            supported = None
+            if support is not None:
+                supported = observed[0, :, -1].bool()
+                observed = observed[..., :-1]
+            distribution = model.distribution(observed[0], model.head(observed)[0], supported)
             shortlist = distribution.decode(beam, top_n)
             mass_log = logadd(*(item.log_probability for item in shortlist))
             mass = float(np.exp(mass_log))
@@ -432,12 +472,14 @@ def predict(manifest, checkpoint, output, split=None, beam=64, top_n=8, window_s
                 alphabet='ARPABET transfer code; Pinyin option groups preserve unresolved Mandarin distinctions',
                 probability_semantics='CTC probabilities of distinct transfer-code sequences; no probability assigned among aliased Pinyin spellings')
         elif unit == 'ipa':
-            from .ipa_evidence import HISTORY_PROBABILITY_SEMANTICS, ipa_evidence_payload
+            from .ipa_evidence import HISTORY_PROBABILITY_SEMANTICS, ipa_evidence_payload, unsupported_ranges
             from .phone_units import IPA_POLICY
             if history:
                 payload.update(schema='lip3d.ipa-history-evidence.v1',
                     alphabet='International Phonetic Alphabet (IPA) segments',
                     probability_semantics=HISTORY_PROBABILITY_SEMANTICS)
+                if supported is not None:
+                    payload['frames_without_visual_support'] = unsupported_ranges(supported.numpy(), times)
             else:
                 payload.update(ipa_evidence_payload(log_probs, alphabet, times, opaque))
             payload['pronunciation_policy'] = IPA_POLICY

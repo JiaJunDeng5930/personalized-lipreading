@@ -93,8 +93,11 @@ def test_history_ctc_trains_adapts_and_exports_scores_without_query_labels(tmp_p
     manifests = {}
     for split, speaker in [('train', 'source'), ('calibration', 'personal'), ('query', 'personal')]:
         data = tmp_path / f'{split}.npz'
+        support = np.ones(20, dtype=np.int8)
+        if split == 'query':
+            support[3:13] = 0
         np.savez(data, expression=rng.normal(size=(20, 50)), pose=rng.normal(size=(20, 6)),
-                 timestamps=np.arange(20) / 25, metadata=json.dumps(metadata))
+                 timestamps=np.arange(20) / 25, metadata=json.dumps(metadata), detector_status=support)
         row = dict(id=split, speaker=speaker, split=split, features=str(data))
         if split == 'query':
             row.update(text='INVALID_QUERY_TEXT_123', audio='/invalid/wav',
@@ -126,6 +129,24 @@ def test_history_ctc_trains_adapts_and_exports_scores_without_query_labels(tmp_p
     assert sum(item['conditional_probability'] for item in payload['candidates']) == pytest.approx(1.)
     assert prediction['tokens'] == payload['candidates'][0]['tokens']
     assert 'INVALID_QUERY_TEXT' not in json.dumps(payload)
+    assert [(item['first_frame'], item['last_frame']) for item in payload['frames_without_visual_support']] == [(5, 9)]
+    with np.load(tmp_path / 'query.npz', allow_pickle=False) as original:
+        replacement = {key: original[key] for key in original.files}
+    hidden = replacement['detector_status'] != 1
+    replacement['expression'][hidden] = -700
+    replacement['pose'][hidden] = 40
+    altered = tmp_path / 'altered.npz'
+    np.savez(altered, **replacement)
+    row, = read_rows(manifests['query'])
+    manifests['query'].write_text(json.dumps(dict(row, features=str(altered))) + '\n')
+    again = tmp_path / 'again'
+    run_script('mandarin.py', 'predict', '--manifest', manifests['query'], '--output', again,
+               '--checkpoint', adapted / 'checkpoint.pt', '--beam', '8', '--top-n', '4',
+               '--window-seconds', '.4')
+    with (np.load(again / prediction['posterior'], allow_pickle=False) as replaced,
+          np.load(predictions / prediction['posterior'], allow_pickle=False) as initial):
+        for array in ('base', 'after_blank', 'after_phone'):
+            np.testing.assert_array_equal(initial[array], replaced[array])
     references = write_rows(tmp_path / 'references.jsonl', [dict(id=payload['id'],
         tokens=prediction['tokens'], evidence=str(predictions / prediction['posterior']))])
     results = tmp_path / 'score.json'

@@ -21,7 +21,7 @@ def enumerate_paths(distribution):
                 row = distribution.after_phone if raw else distribution.after_blank
                 score = row[time, history, actual - 1]
                 history = actual
-            weight *= float(score.exp())
+            weight *= float(score.detach().exp())
             raw = actual
         target = collapse(path)
         totals[target] = totals.get(target, 0.) + weight
@@ -74,6 +74,17 @@ class HistoryCTCTest(unittest.TestCase):
                 numerical.append(float(np.log(enumerate_paths(modified)[target[0]])))
             parameter[index] = old
         self.assertAlmostEqual(parameter.grad[index].item(), (numerical[1] - numerical[0]) / 2.e-5, places=8)
+
+    def test_observation_loss_preserves_timing_mass_and_pair_symmetry(self):
+        with torch.no_grad():
+            self.model.choices.weight.normal_()
+        visible = self.model(self.features, self.logits)
+        absent = self.model(self.features, self.logits, torch.zeros(len(self.features), dtype=torch.bool))
+        torch.testing.assert_close(absent.base[:, 0], visible.base[:, 0])
+        torch.testing.assert_close(absent.after_blank[:, 1], absent.after_blank[:, 2])
+        pair = absent.sequence_logprobs([(1, 2), (2, 1)])
+        torch.testing.assert_close(pair[0], pair[1])
+        self.assertAlmostEqual(sum(enumerate_paths(absent).values()), 1., places=13)
 
 
 if __name__ == '__main__':

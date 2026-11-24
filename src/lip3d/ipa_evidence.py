@@ -88,6 +88,14 @@ def save_history_posterior(path, distribution, symbols, timestamps, sample_id):
                         symbols=np.asarray(symbols), timestamps=timestamps)
 
 
+def unsupported_ranges(support, timestamps):
+    """Return inclusive frame-index and clock spans without visual support."""
+    changes = np.flatnonzero(np.diff(np.r_[False, ~support, False]))
+    return [dict(first_frame=int(start), last_frame=int(stop - 1),
+                 first_seconds=float(timestamps[start]), last_seconds=float(timestamps[stop - 1]))
+            for start, stop in zip(changes[::2], changes[1::2], strict=True)]
+
+
 def read_history_posterior(path, sample_id):
     import torch
 

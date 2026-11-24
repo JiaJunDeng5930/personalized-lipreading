@@ -30,6 +30,21 @@ def load_motion(path, frame_rate=25.0, expression_checkpoint_sha256=None):
     # Sequence models learn durations in frames; external motion must use the checkpoint's rate.
     return np.stack([np.interp(grid, times, column) for column in raw.T], axis=1).astype(np.float32), grid
 
+
+def motion_observation_support(path, clock):
+    """An interpolated observation needs both of its originating detections."""
+    with np.load(path, allow_pickle=False) as cache:
+        if 'detector_status' not in cache:
+            return None
+        original = cache['timestamps']
+        status = cache['detector_status']
+    if original.shape != status.shape or not np.isin(status, (1, 0, -2)).all():
+        raise ValueError(f'Invalid motion detector status: {path}')
+    if clock.shape == original.shape and np.allclose(clock, original, rtol=0, atol=1.e-6):
+        return status == 1
+    return np.interp(clock, original, (status != 1).astype(float)) <= 1.e-7
+
+
 def fit_statistics(rows, frame_rate=25.0):
     if not rows or any((r['split'] != 'train' for r in rows)):
         raise ValueError('Use training data only for normalization')
@@ -72,11 +87,15 @@ def resample_frames(x, length):
             x = np.stack([np.interp(grid, np.arange(old_length), column) for column in x.T], axis=1).astype(np.float32)
     return x
 
-def training_features(x, stats, minimum_frames, with_deltas=True, speed_jitter=0.1, time_mask=2):
+def training_features(x, stats, minimum_frames, with_deltas=True, speed_jitter=0.1, time_mask=2,
+                      observation_support=None):
     """Apply the same motion augmentation before either recognizer or joint training."""
     tensor_input = isinstance(x, torch.Tensor)
     length = max(minimum_frames, round(len(x) / np.random.uniform(1 - speed_jitter, 1 + speed_jitter)))
     x = resample_frames(x, length)
+    if observation_support is not None:
+        missing = (~observation_support).astype(np.float32)[:, None]
+        observation_support = resample_frames(missing, length)[:, 0] <= 1.e-7
     noise = np.random.normal(size=x.shape).astype(np.float32)
     if tensor_input:
         noise = torch.as_tensor(noise, device=x.device)
@@ -92,6 +111,10 @@ def training_features(x, stats, minimum_frames, with_deltas=True, speed_jitter=0
             x = x.masked_fill(((mask >= start) & (mask < start + width))[:, None], 0)
         else:
             x[start:start + width] = 0
+        if observation_support is not None:
+            observation_support[start:start + width] = False
+    if observation_support is not None:
+        return x, observation_support
     return x
 
 class MotionDataset(Dataset):

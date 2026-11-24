@@ -74,6 +74,15 @@ while preserving the visual projection and using it in evaluation mode.
 lossless history posterior in `posteriors/`. The posteriors give exact sequence
 scores even for candidates omitted by search.
 
+For direct-motion `history-ctc` inputs with `detector_status`, absent detections
+and their replacement motion are excluded at train and query time. A temporal
+position can use the valid observations in its actual encoder support. When no
+valid observation reaches it, the available nonblank probability is neutral
+over phone identities, with CTC's repeat constraints. The blind payload reports
+these intervals in `frames_without_visual_support`. Legacy caches without a
+status field and separately derived mesh caches retain their prior input
+behavior.
+
 `--unit ipa` uses 42 broad IPA segments and the CTC blank. Affricates and their
 aspiration remain atomic, for example `t͡ɕʰ`; vowel transitions use successive
 segments. The inventory is fixed by a pinned pronunciation resource, independent
