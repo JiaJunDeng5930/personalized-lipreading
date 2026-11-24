@@ -124,3 +124,34 @@ preserved the clock and the distribution across alternative stored
 payloads. The new decoder recovered 10 of 13 strongly supported,
 acoustically verified phones, compared with eight for the previous
 syllable decoder and 12 for the CTC.
+
+### Effect of more varied source recordings
+
+Three source fits started from the same component decoder and supervised
+57,900 syllables in 720 steps. Two arms use the same recordings, with the
+second example in each batch read from either the raw capture or a saved
+mouth crop. The third arm replaces the second example with a previously
+unused crop of the same syllable count. Changing from the familiar crops
+to the novel crops changes first-choice errors from 718 to 683 and from
+365 to 357 in the two 158 cohorts. On the separate source validation
+set, the corresponding counts are 959 and 988.
+
+After calibration with 17 and 21 known readings, the continued model
+makes 672, 319 and 577 edits across the two 158 cohorts and the
+independent 019 cohort. The strongest available CTC controls make 774,
+405 and 625 edits on the same recordings. The cohorts contain 2,315,
+1,187 and 2,180 reference phones. Exact meaning-critical spans change
+from 5 to 24, from 1 to 3 and from 4 to 7. The previous component
+checkpoint makes 730, 347 and 643 edits and recovers 13, 3 and 9 spans.
+All 52 video queries succeed. The continued model recovers 12 of the
+13 strong-visual diagnostic phones and preserves the missing-frame and
+probability contracts.
+
+In a new blind comparison with the previous component checkpoint,
+retained facts average 13.25 and 14.5 out of 116. Unsupported assertions
+change from 18 to 14.25, and explicit conflicts from 1.25 to 0.75.
+Retained facts increase on 158 and decline on 019. In a verified 019
+recording, both occurrences of “住宿” still produce exactly the IPA
+for “数据”. A separate recording contains local visual evidence favoring
+“住宿”, and the syllable decoder still favors the competing term with
+the correct preceding IPA.
