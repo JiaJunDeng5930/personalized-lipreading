@@ -36,6 +36,24 @@ def collapse(path, blank=0):
 def greedy(logp, blank=0):
     return collapse(np.argmax(logp, axis=-1), blank)
 
+
+def emission_count_probabilities(logp):
+    """Sum CTC paths by the number of emitted units after collapse."""
+    logp = np.asarray(logp, dtype=np.float64)
+    validate(logp)
+    frames, symbols = logp.shape
+    previous = np.zeros((frames + 1, symbols))
+    previous[0, 0] = 1.
+    for frame, probabilities in enumerate(np.exp(logp), start=1):
+        current = previous[:frame + 1]
+        total = current.sum(axis=1)
+        following = current * probabilities
+        following[:, 0] = total * probabilities[0]
+        new_phone = np.maximum(0., total[:-1, None] - current[:-1, 1:])
+        following[1:, 1:] += new_phone * probabilities[1:]
+        previous[:frame + 1] = following
+    return previous.sum(axis=1)
+
 def ctc_sequence_logprobs(logp, sequences, blank=0):
     """Sum the alignment probabilities of each fixed sequence, with gradients."""
     import torch

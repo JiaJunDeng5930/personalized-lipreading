@@ -46,7 +46,8 @@ def _tensors(values):
     return {name: value.detach().numpy() for name, value in values.items()}
 
 
-def import_checkpoint(visual, adapter, ipa, stem, output, blank_bias_offset=0.):
+def import_checkpoint(visual, adapter, stem, output, ipa=None, blank_bias_offset=0.,
+                      float16_boundaries=()):
     """Combine the archived ViSpeR weights and their direct IPA readout."""
     from .phone_units import IPA_VERSION, phone_symbols
 
@@ -59,7 +60,8 @@ def import_checkpoint(visual, adapter, ipa, stem, output, blank_bias_offset=0.):
     trained = _load(adapter)
     for group in ('weights', 'source_encoder_base', 'source_convolutions'):
         state.update(trained.get(group, {}))
-    state.update(_load(ipa))
+    if ipa is not None:
+        state.update(_load(ipa))
     encoder = {}
     for key, value in state.items():
         if key.startswith('encoder.') and not key.endswith('num_batches_tracked'):
@@ -80,6 +82,7 @@ def import_checkpoint(visual, adapter, ipa, stem, output, blank_bias_offset=0.):
     # as part of the trainable readout.
     bias[0] += blank_bias_offset
     checkpoint = dict(schema=CHECKPOINT_SCHEMA, stem_sha256=sha256(stem),
+                      float16_boundaries=tuple(float16_boundaries),
                       ipa_version=IPA_VERSION, symbols=phone_symbols(),
                       encoder=encoder, head={'ipa_head.weight': state['ipa_head.weight'],
                                              'ipa_head.bias': bias})
@@ -94,6 +97,7 @@ class VisualCTC:
             raise ValueError('Unsupported visual IPA CTC checkpoint')
         self.stem_sha256 = source['stem_sha256']
         self.symbols = source['symbols']
+        self.float16_boundaries = source.get('float16_boundaries', ())
         weights = _tensors(source['encoder'])
         self.encoder = {key: value for key, value in weights.items() if not key.startswith('encoders.')}
         self.layers = []
@@ -127,7 +131,8 @@ class VisualCTC:
         return features, visible, clock[:-1]
 
     def encode(self, features, visible, block_size):
-        return encode_appearance(features, visible, self.encoder, self.layers, block_size)
+        return encode_appearance(features, visible, self.encoder, self.layers, block_size,
+                                 self.float16_boundaries)
 
 
 def _known_ipa(row, lookup):

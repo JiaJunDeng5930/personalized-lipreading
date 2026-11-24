@@ -60,8 +60,9 @@ def main():
     requests.add_argument('--output', required=True)
     requests.add_argument('--id-map', required=True)
     context_import = commands.add_parser('context-ctc-import')
-    for artifact in ('visual', 'adapter', 'ipa', 'stem', 'output'):
+    for artifact in ('visual', 'adapter', 'stem', 'output'):
         context_import.add_argument(f'--{artifact}', required=True)
+    context_import.add_argument('--ipa')
     context_import.add_argument('--blank-bias-offset', type=float, default=0.)
     context_adapt = commands.add_parser('context-ctc-adapt')
     context_predict = commands.add_parser('context-ctc-predict')
@@ -75,6 +76,26 @@ def main():
     context_predict.add_argument('--personal')
     context_predict.add_argument('--beam', type=int, default=64)
     context_predict.add_argument('--top', type=int, default=8)
+    syllable_adapt = commands.add_parser('syllable-adapt')
+    syllable_predict = commands.add_parser('syllable-predict')
+    syllable_score = commands.add_parser('syllable-score')
+    for action in (syllable_adapt, syllable_predict, syllable_score):
+        action.add_argument('--visual', required=True)
+        action.add_argument('--decoder', required=True)
+    for action in (syllable_adapt, syllable_predict):
+        action.add_argument('--manifest', required=True)
+        action.add_argument('--output', required=True)
+        action.add_argument('--block-size', type=int, default=128)
+    for action in (syllable_predict, syllable_score):
+        action.add_argument('--personal')
+        action.add_argument('--segmentation-batch', type=int, default=4)
+    syllable_adapt.add_argument('--steps', type=int, default=80)
+    syllable_adapt.add_argument('--rate', type=float, default=.0003)
+    syllable_adapt.add_argument('--seed', type=int, default=659)
+    syllable_predict.add_argument('--beam', type=int, default=8)
+    syllable_predict.add_argument('--top', type=int, default=8)
+    syllable_score.add_argument('--posterior', required=True)
+    syllable_score.add_argument('--units', nargs='*', required=True)
     args = vars(parser.parse_args())
     command = args.pop('command')
     torch.set_num_threads(args.pop('threads'))
@@ -90,6 +111,9 @@ def main():
         if operation == 'import':
             operation = 'import_checkpoint'
         result = getattr(visual_ctc_workflow, operation)(**args)
+    elif command.startswith('syllable-'):
+        from lip3d import ipa_syllable_workflow
+        result = getattr(ipa_syllable_workflow, command.removeprefix('syllable-'))(**args)
     else:
         result = getattr(workflow, command)(**args)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False), flush=True)
