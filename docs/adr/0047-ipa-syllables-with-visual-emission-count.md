@@ -155,3 +155,13 @@ recording, both occurrences of “住宿” still produce exactly the IPA
 for “数据”. A separate recording contains local visual evidence favoring
 “住宿”, and the syllable decoder still favors the competing term with
 the correct preceding IPA.
+
+A direct blind test compared the continued model with the strongest
+available CTC outputs. Eight readers and four independent judges
+evaluated first-choice IPA from the same 52 recordings. Average
+retention rises from 2.25 to 21.5 of 116 reference facts. The 158
+cohorts contribute 1.5 versus 14.5 retained facts and 019 contributes
+0.75 versus 7.0. Unsupported assertions rise from 4 to 13, and explicit
+conflicts from zero to 3.25. The recovered pronunciation preserves
+more original meaning on both speakers and also supports some
+repeatable wrong readings.
