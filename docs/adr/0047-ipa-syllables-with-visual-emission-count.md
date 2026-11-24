@@ -18,6 +18,14 @@ syllables that fit the remaining phone count. A path completes when it has
 emitted every phone. The probability of a grouped path is its visual count
 probability times the conditional probabilities of its syllables.
 
+The decoder checkpoint may assign several output components to a syllable.
+Each component reads the same decoder state. The syllable logit is the
+log-sum-exp of its component logits. After normalization, its probability
+is the sum of the probabilities of its components. This lets one IPA
+syllable keep several learned ways of recognizing it. The checkpoint
+stores a map from component rows to the IPA inventory, and each syllable
+has at least one row. Personalization and inference use the same mapping.
+
 This construction addresses two failures measured on real recordings. A
 free end token frequently placed the empty pronunciation above all longer
 ones, even on recordings containing speech. Providing an accurate phone
@@ -95,3 +103,24 @@ instead of 2.5 of 64 reference facts, averaging paired reader and judge
 votes. Unsupported assertions increased from 1 to 4.75. The development
 evidence favors preserving meaningful IPA spans and identifies clear-visual
 regressions for further training.
+
+## Development behavior with several output components
+
+With identical video states and correct IPA prefixes on 24 source
+validation recordings, projecting several historical output components
+into each pronunciation recovered 554 of 1,012 syllables. The single-row
+output recovered 499. Replacing the video with a different recording of
+the same speaker reduced the counts to 38 and 59. The same two models
+recovered 523 and 446 syllables exclusively with the actual video.
+
+Using the same multi-component output during both calibration and
+prediction produced 730 edits over 2,315 phones and 347 over 1,187 at
+the normal entry point on the two development cohorts from speaker 158.
+The whole-video personalized CTC made 774 and 405 edits. Complete
+meaning-critical spans changed from 5 to 13 and from 1 to 3. The equivalent
+experimental replay agreed on 31 of the 32 first choices after summing
+every admissible syllabification. Two missing-observation exercises
+preserved the clock and the distribution across alternative stored
+payloads. The new decoder recovered 10 of 13 strongly supported,
+acoustically verified phones, compared with eight for the previous
+syllable decoder and 12 for the CTC.

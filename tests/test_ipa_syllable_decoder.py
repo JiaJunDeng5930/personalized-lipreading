@@ -124,6 +124,38 @@ class IPASyllableDecoderTest(unittest.TestCase):
         )
         torch.testing.assert_close(logits, expected[:, -1])
 
+    def test_multiple_output_components_sum_by_syllable(self):
+        components = torch.tensor([0, 2, 1, 0, 3, 2, 0])
+        weights = self.random(len(components), self.width)
+        bias = self.random(len(components)) + 1000.0
+        parameters = self.parameters | {
+            "output_layer.weight": weights,
+            "output_layer.bias": bias,
+            "output_layer.component_groups": components,
+        }
+        decoder = IPASyllableDecoder(parameters, self.heads)
+        values = self.random(2, 3, self.width).requires_grad_()
+        normalized = F.layer_norm(values, (self.width,), parameters["after_norm.weight"],
+                                  parameters["after_norm.bias"], eps=1e-12)
+        raw = F.linear(normalized, weights, bias)
+        expected = torch.stack([raw[..., components == group].logsumexp(-1)
+                                for group in range(self.groups)], dim=-1)
+        actual = decoder._readout(values)
+        torch.testing.assert_close(actual, expected)
+        torch.testing.assert_close(torch.autograd.grad(actual.sum(), values)[0],
+                                   torch.autograd.grad(expected.sum(), values)[0])
+
+        video = decoder.prepare_video(self.visual, self.visible)
+        batch_logits = decoder.forward_prepared(self.tokens, video)
+        cache = None
+        for position, tokens in enumerate(self.tokens.T):
+            latest, cache = decoder.step(tokens, position, video, cache)
+            torch.testing.assert_close(latest, batch_logits[:, position])
+
+        parameters["output_layer.component_groups"] = components.clamp(max=2)
+        with self.assertRaisesRegex(ValueError, "cover each IPA syllable"):
+            IPASyllableDecoder(parameters, self.heads)
+
     def test_masked_frames_and_token_padding_cannot_change_valid_logits(self):
         visual = self.visual[None]
         visible = self.visible[None]

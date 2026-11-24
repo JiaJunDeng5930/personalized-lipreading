@@ -23,16 +23,30 @@ class IPASyllableDecoder:
 
     The supplied tensors are used directly so gradients reach their owner.
     Input token IDs index the embedding, whose final row is BOS. The output
-    has one raw logit per syllable group.
+    has one raw logit per syllable group. A checkpoint may provide multiple
+    output components for the same syllable.
     """
 
     def __init__(self, parameters: Mapping[str, Tensor], heads: int = 12):
         self._parameters = parameters
-        self.groups, self.width = parameters["output_layer.weight"].shape
+        components, self.width = parameters["output_layer.weight"].shape
+        entries, embedding_width = parameters["embed.0.weight"].shape
+        self.groups = entries - 1
         if self.groups < 1 or self.width < 1 or heads < 1 or self.width % heads:
             raise ValueError("The decoder needs groups and a positive width divisible by its heads")
-        if parameters["embed.0.weight"].shape != (self.groups + 1, self.width):
-            raise ValueError("The decoder embedding must contain one final BOS row")
+        if embedding_width != self.width:
+            raise ValueError("The decoder embedding and readout must have the same width")
+        self._component_groups = parameters.get("output_layer.component_groups")
+        if self._component_groups is None:
+            if components != self.groups:
+                raise ValueError("The decoder embedding must contain one final BOS row")
+        else:
+            groups = self._component_groups
+            if (groups.shape != (components,) or groups.dtype != torch.long
+                    or groups.device != parameters["output_layer.weight"].device
+                    or components < self.groups or (groups < 0).any() or (groups >= self.groups).any()
+                    or (torch.bincount(groups, minlength=self.groups) == 0).any()):
+                raise ValueError("Output components must cover each IPA syllable")
         layers = sorted({int(key.split(".", 2)[1]) for key in parameters if key.startswith("decoders.")})
         if not layers or layers != list(range(len(layers))):
             raise ValueError("Decoder layers must form a nonempty sequence starting at zero")
@@ -110,7 +124,16 @@ class IPASyllableDecoder:
         return PreparedVideo(key_values, visible[:, None, None, :])
 
     def _readout(self, values: Tensor) -> Tensor:
-        return self._linear(self._norm(values, "after_norm"), "output_layer")
+        logits = self._linear(self._norm(values, "after_norm"), "output_layer")
+        if self._component_groups is None:
+            return logits
+        groups = self._component_groups.expand_as(logits)
+        shape = (*logits.shape[:-1], self.groups)
+        maximum = logits.new_full(shape, -torch.inf)
+        maximum.scatter_reduce_(-1, groups, logits.detach(), "amax")
+        relative_mass = (logits - maximum.gather(-1, groups)).exp()
+        total_mass = logits.new_zeros(shape).scatter_add_(-1, groups, relative_mass)
+        return maximum + total_mass.log()
 
     def forward(
         self, tokens: Tensor, visual: Tensor, visible: Tensor, token_valid: Tensor | None = None,
