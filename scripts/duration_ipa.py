@@ -1,4 +1,4 @@
-"""Train, calibrate and export duration-aware video IPA evidence."""
+"""Train, calibrate and export video IPA evidence."""
 from __future__ import annotations
 
 import argparse
@@ -59,6 +59,22 @@ def main():
     requests.add_argument('--predictions', required=True)
     requests.add_argument('--output', required=True)
     requests.add_argument('--id-map', required=True)
+    context_import = commands.add_parser('context-ctc-import')
+    for artifact in ('visual', 'adapter', 'ipa', 'stem', 'output'):
+        context_import.add_argument(f'--{artifact}', required=True)
+    context_import.add_argument('--blank-bias-offset', type=float, default=0.)
+    context_adapt = commands.add_parser('context-ctc-adapt')
+    context_predict = commands.add_parser('context-ctc-predict')
+    for action in (context_adapt, context_predict):
+        for artifact in ('manifest', 'checkpoint', 'output'):
+            action.add_argument(f'--{artifact}', required=True)
+        action.add_argument('--block-size', type=int, default=128)
+    context_adapt.add_argument('--steps', type=int, default=160)
+    context_adapt.add_argument('--rate', type=float, default=.0007)
+    context_adapt.add_argument('--seed', type=int, default=363)
+    context_predict.add_argument('--personal')
+    context_predict.add_argument('--beam', type=int, default=64)
+    context_predict.add_argument('--top', type=int, default=8)
     args = vars(parser.parse_args())
     command = args.pop('command')
     torch.set_num_threads(args.pop('threads'))
@@ -68,6 +84,12 @@ def main():
         from lip3d.duration_observations import capture_manifest
         args.pop('appearance_only')
         result = capture_manifest(**args)
+    elif command.startswith('context-ctc-'):
+        from lip3d import visual_ctc_workflow
+        operation = command.removeprefix('context-ctc-')
+        if operation == 'import':
+            operation = 'import_checkpoint'
+        result = getattr(visual_ctc_workflow, operation)(**args)
     else:
         result = getattr(workflow, command)(**args)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False), flush=True)
