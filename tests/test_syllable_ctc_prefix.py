@@ -7,14 +7,19 @@ import pytest
 from lip3d.syllable_ctc_prefix import SyllableCTCPrefix
 
 
-def test_prefix_conditionals_equal_complete_alignment_enumeration():
-    frames = np.array([[.02, .9, .08], [.8, .1, .1], [.05, .8, .15], [.2, .2, .6]])
+@pytest.mark.parametrize('frames', [
+    [[.02, .9, .08], [.8, .1, .1], [.05, .8, .15], [.2, .2, .6]],
+    [[0., .9, .1], [.8, .2, 0.], [.05, .8, .15], [.2, 0., .8]],
+])
+def test_prefix_conditionals_equal_complete_alignment_enumeration(frames):
+    frames = np.array(frames)
     complete = defaultdict(float)
     for path in product(range(3), repeat=len(frames)):
         syllables = tuple(k - 1 for k, _ in groupby(path) if k)
         complete[syllables] += np.prod(frames[np.arange(len(frames)), path])
 
-    queue = [((), SyllableCTCPrefix(np.log(frames)))]
+    with np.errstate(divide='ignore'):
+        queue = [((), SyllableCTCPrefix(np.log(frames)))]
     while queue:
         prefix, state = queue.pop()
         next_symbols, end = state.extensions()

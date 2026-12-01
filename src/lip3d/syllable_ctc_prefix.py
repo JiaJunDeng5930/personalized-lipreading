@@ -19,7 +19,11 @@ class SyllableCTCPrefix:
                 or not np.allclose(np.logaddexp.reduce(frames, axis=1), 0., atol=1e-5)):
             raise ValueError('Expected normalized CTC log probabilities with blank first')
         self.frames = frames
-        self.blank = np.r_[0., np.cumsum(frames[:, 0])][None, :]
+        self.blank_sum = np.cumsum(frames[:, 0])
+        maxima = frames[:, 1:].max(axis=0)
+        self.frame_scale = np.where(np.isfinite(maxima), maxima, 0.)
+        self.scaled_frames = np.exp(frames[:, 1:] - self.frame_scale)
+        self.blank = np.r_[0., self.blank_sum][None, :]
         self.emission = np.full_like(self.blank, -np.inf)
         self.last = np.array([-1])
 
@@ -30,13 +34,12 @@ class SyllableCTCPrefix:
         # reduction suffices, even after many unlikely prefix extensions.
         frame = self.frames[:, 1:]
         scale = np.max(before, axis=1, keepdims=True)
-        frame_scale = np.max(frame, axis=0)
+        reachable = np.isfinite(scale)
         scale = np.where(np.isfinite(scale), scale, 0.)
-        frame_scale = np.where(np.isfinite(frame_scale), frame_scale, 0.)
-        masses = np.exp(before - scale) @ np.exp(frame - frame_scale)
+        masses = np.exp(before - scale) @ self.scaled_frames
         with np.errstate(divide='ignore'):
-            logs = np.log(masses) + scale + frame_scale
-        for row, symbol in zip(*np.where(masses == 0.), strict=True):
+            logs = np.log(masses) + scale + self.frame_scale
+        for row, symbol in zip(*np.where((masses == 0.) & reachable), strict=True):
             logs[row, symbol] = np.logaddexp.reduce(before[row] + frame[:, symbol])
         for row, last in enumerate(self.last):
             if last >= 0:
@@ -55,9 +58,20 @@ class SyllableCTCPrefix:
         first = origin + frame - np.asarray(log_masses)[:, None]
         blank = np.full((len(symbols), len(self.frames) + 1), -np.inf)
         emission = np.full_like(blank, -np.inf)
-        for time in range(len(self.frames)):
-            blank[:, time + 1] = np.logaddexp(blank[:, time], emission[:, time]) + self.frames[time, 0]
-            emission[:, time + 1] = np.logaddexp(emission[:, time] + frame[:, time], first[:, time])
+        if np.isfinite(self.blank_sum[-1]) and np.isfinite(frame).all():
+            # After the first emission the path can repeat the chosen symbol,
+            # then remain blank. Remove each run's cumulative frame weight so
+            # both forward recurrences reduce to inclusive log-sum scans.
+            running = np.cumsum(frame, axis=1)
+            emission[:, 1:] = running + np.logaddexp.accumulate(first - running, axis=1)
+            enter_blank = emission[:, :-1] + self.frames[:, 0] - self.blank_sum
+            blank[:, 1:] = self.blank_sum + np.logaddexp.accumulate(enter_blank, axis=1)
+        else:
+            # A zero-probability frame breaks a run and needs no division.
+            for time in range(len(self.frames)):
+                blank[:, time + 1] = np.logaddexp(blank[:, time], emission[:, time]) + self.frames[time, 0]
+                emission[:, time + 1] = np.logaddexp(emission[:, time] + frame[:, time], first[:, time])
         child = object.__new__(type(self))
         child.frames, child.blank, child.emission, child.last = self.frames, blank, emission, symbols
+        child.scaled_frames, child.frame_scale, child.blank_sum = self.scaled_frames, self.frame_scale, self.blank_sum
         return child
