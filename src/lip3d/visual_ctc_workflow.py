@@ -90,6 +90,26 @@ def import_checkpoint(visual, adapter, stem, output, ipa=None, blank_bias_offset
     return dict(checkpoint=str(output), sha256=sha256(output))
 
 
+def load_appearance_observations(path, stem_sha256):
+    with np.load(path, allow_pickle=False) as data:
+        metadata = json.loads(data['metadata'].item())
+        if metadata.get('stem') != stem_sha256:
+            raise ValueError('Mouth appearance was captured with a different stem')
+        clock, source = timeline(data['timestamps'], data['start'].item(), data['end'].item(), .05)
+        raw, valid = data['appearance'], data['appearance_valid']
+        if raw.shape != (len(data['timestamps']), 512) or valid.shape != (len(raw),):
+            raise ValueError('Expected 512 appearance features and an availability flag per video frame')
+        source = source[:-1]
+        present = source >= 0
+        visible = np.zeros(len(source), dtype=bool)
+        visible[present] = valid[source[present]]
+        features = np.zeros((len(source), 512), dtype=np.float32)
+        features[visible] = raw[source[visible]]
+    if not visible.any() or not np.isfinite(features).all():
+        raise ValueError('Video has no usable mouth appearance')
+    return features, visible, clock[:-1], metadata
+
+
 class VisualCTC:
     def __init__(self, checkpoint):
         self._initialize(_load(checkpoint))
@@ -120,23 +140,7 @@ class VisualCTC:
             raise ValueError('Inconsistent visual IPA CTC checkpoint')
 
     def observations(self, path):
-        with np.load(path, allow_pickle=False) as data:
-            metadata = json.loads(data['metadata'].item())
-            if metadata.get('stem') != self.stem_sha256:
-                raise ValueError('Mouth appearance was captured with a different stem')
-            clock, source = timeline(data['timestamps'], data['start'].item(), data['end'].item(), .05)
-            raw, valid = data['appearance'], data['appearance_valid']
-            if raw.shape != (len(data['timestamps']), 512) or valid.shape != (len(raw),):
-                raise ValueError('Expected 512 appearance features and an availability flag per video frame')
-            source = source[:-1]
-            present = source >= 0
-            visible = np.zeros(len(source), dtype=bool)
-            visible[present] = valid[source[present]]
-            features = np.zeros((len(source), 512), dtype=np.float32)
-            features[visible] = raw[source[visible]]
-        if not visible.any() or not np.isfinite(features).all():
-            raise ValueError('Video has no usable mouth appearance')
-        return features, visible, clock[:-1]
+        return load_appearance_observations(path, self.stem_sha256)[:3]
 
     def encode(self, features, visible, block_size):
         return encode_appearance(features, visible, self.encoder, self.layers, block_size,

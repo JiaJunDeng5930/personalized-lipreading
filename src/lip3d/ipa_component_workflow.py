@@ -200,34 +200,86 @@ def _available_views(row, alternate):
     return available, detail
 
 
+def _matching_queries(path, rows, known):
+    if not path:
+        return {}
+    extra = {r['id']: r for r in _queries(path, known)}
+    if {r['id'] for r in rows} != extra.keys():
+        raise ValueError('Every view must list the same recordings')
+    return extra
+
+
+def _check_independent_recording(row, alternate, secondary):
+    records = [r for r in (row, alternate, secondary) if r is not None]
+    if len({r.get('speaker') for r in records}) != 1:
+        raise ValueError('The visual encoders name different speakers')
+    digests = {r['video_sha256'] for r in records if r.get('video_sha256')}
+    for r in (row, alternate):
+        if r is not None and r.get('status') != 'failed':
+            digests.add(_video_digest(r))
+    if len(digests) != 1 or None in digests:
+        raise ValueError('The two visual encoders must observe the same raw recording')
+
+
 @torch.inference_mode()
-def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, block_size=128, alternate_manifest=None):
+def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, block_size=128, alternate_manifest=None,
+            cnvsrc_model=None, cnvsrc_manifest=None, cnvsrc_personal=None):
     if min(beam, top, block_size) < 1:
         raise ValueError('Expected positive search and block sizes')
+    if bool(cnvsrc_model) != bool(cnvsrc_manifest) or (cnvsrc_personal and not cnvsrc_model):
+        raise ValueError('Supply a CNVSRC model and its encoded query manifest together')
     recognizer = ComponentModel(backbone, model, personal)
-    rows = _queries(manifest, recognizer.known)
-    alternates = {}
-    if alternate_manifest:
-        alternates = {r['id']: r for r in _queries(alternate_manifest, recognizer.known)}
-        if {r['id'] for r in rows} != alternates.keys():
-            raise ValueError('Both views must list every recording')
+    secondary = None
+    if cnvsrc_model:
+        from .cnvsrc_ipa import CNVSRCReadout
+        secondary = CNVSRCReadout(cnvsrc_model, cnvsrc_personal)
+        if recognizer.inventory.groups != secondary.inventory.groups:
+            raise ValueError('The two encoders require the same IPA syllables')
+    known = recognizer.known | (secondary.known if secondary else set())
+    rows = _queries(manifest, known)
+    alternates = _matching_queries(alternate_manifest, rows, known)
+    independently_encoded = _matching_queries(cnvsrc_manifest, rows, known)
     output = Path(output)
     predictions = []
     for row in rows:
         identifier = row['id']
         try:
-            if recognizer.speaker is not None and row.get('speaker') != recognizer.speaker:
+            if any(s is not None and row.get('speaker') != s for s in
+                   (recognizer.speaker, secondary.speaker if secondary else None)):
                 raise ValueError('Query speaker differs from the personal checkpoint')
-            views, detail = _available_views(row, alternates.get(identifier))
-            hidden, visible, clock = recognizer.observe(views[0], block_size)
-            dist = recognizer.distribution(hidden, visible)
-            evidence = dict(hidden=hidden, visible=visible, timestamps=clock)
+            alternate = alternates.get(identifier)
+            independent = independently_encoded.get(identifier)
+            no_primary = (row.get('status') == 'failed' and
+                          (alternate is None or alternate.get('status') == 'failed'))
+            if independent is not None:
+                _check_independent_recording(row, alternate, independent)
+            evidence, detail = {}, {}
             identity = recognizer.identity.copy()
-            if len(views) == 2:
-                h, v, t = recognizer.observe(views[1], block_size)
-                dist = PairedPronunciationDistribution(dist, recognizer.distribution(h, v))
-                evidence.update(alternate_hidden=h, alternate_visible=v, alternate_timestamps=t)
-                identity['pooling'] = DUAL_VIEW
+            dist = None
+            if not no_primary or secondary is None:
+                views, detail = _available_views(row, alternate)
+                for i, view in enumerate(views):
+                    h, v, t = recognizer.observe(view, block_size)
+                    current = recognizer.distribution(h, v)
+                    prefix = 'alternate_' if i else ''
+                    evidence.update({prefix + 'hidden': h, prefix + 'visible': v, prefix + 'timestamps': t})
+                    dist = PairedPronunciationDistribution(dist, current) if i else current
+                if len(views) == 2:
+                    identity['pooling'] = DUAL_VIEW
+            if independent is not None:
+                detail['primary_status'] = row.get('status', 'ok')
+                if alternate is not None:
+                    detail['alternate_status'] = alternate.get('status', 'ok')
+                detail['cnvsrc_status'] = independent.get('status', 'ok')
+                identity['cnvsrc'] = dict(checkpoint=secondary.identity, has_primary=dist is not None,
+                                          available=detail['cnvsrc_status'] != 'failed')
+                if detail['cnvsrc_status'] != 'failed':
+                    h, v, t = secondary.observe(independent)
+                    current = secondary.distribution(h, v)
+                    dist = PairedPronunciationDistribution(dist, current, .35) if dist is not None else current
+                    evidence.update(cnvsrc_hidden=h, cnvsrc_visible=v, cnvsrc_timestamps=t)
+            if dist is None:
+                raise ValueError('All visual observations failed')
             candidates = dist.candidates(beam, top)
             log_mass = np.logaddexp.reduce([c['log_probability'] for c in candidates])
             metadata = json.dumps(identity, sort_keys=True)
@@ -245,22 +297,40 @@ def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, blo
     return dict(recordings=len(rows), failed=sum(row['status'] != 'ok' for row in predictions))
 
 
+def _saved_view(archive, prefix, recognizer):
+    hidden, visible, times = (archive[prefix + name] for name in ('hidden', 'visible', 'timestamps'))
+    if (times.ndim != 1 or hidden.shape != (len(times), recognizer.decoder.width) or visible.dtype != bool
+            or visible.shape != times.shape or not visible.any() or not np.isfinite(hidden).all()
+            or not np.isfinite(times).all() or (np.diff(times) <= 0).any()):
+        raise ValueError('Invalid video posterior')
+    return recognizer.distribution(hidden, visible)
+
+
 @torch.inference_mode()
-def score(posterior, backbone, model, units, personal=None):
+def score(posterior, backbone, model, units, personal=None, cnvsrc_model=None, cnvsrc_personal=None):
     recognizer = ComponentModel(backbone, model, personal, load_visual=False)
     with np.load(posterior, allow_pickle=False) as archive:
         identity = json.loads(archive['metadata'].item())
         pooling = identity.pop('pooling', None)
+        independent = identity.pop('cnvsrc', None)
         if identity != recognizer.identity or pooling not in (None, DUAL_VIEW):
             raise ValueError('The posterior and IPA checkpoints differ')
-        views = []
-        for prefix in (('', 'alternate_') if pooling else ('',)):
-            hidden, visible, times = (archive[prefix + name] for name in ('hidden', 'visible', 'timestamps'))
-            if (times.ndim != 1 or hidden.shape != (len(times), recognizer.decoder.width) or visible.dtype != bool
-                    or visible.shape != times.shape or not visible.any() or not np.isfinite(hidden).all()
-                    or not np.isfinite(times).all() or (np.diff(times) <= 0).any()):
-                raise ValueError('Invalid video posterior')
-            views.append(recognizer.distribution(hidden, visible))
-    dist = PairedPronunciationDistribution(*views) if pooling else views[0]
+        if bool(independent) != bool(cnvsrc_model) or (cnvsrc_personal and not cnvsrc_model):
+            raise ValueError('Supply the visual readouts recorded with this posterior')
+        dist = None
+        if independent is None or independent['has_primary']:
+            dist = _saved_view(archive, '', recognizer)
+            if pooling:
+                dist = PairedPronunciationDistribution(dist, _saved_view(archive, 'alternate_', recognizer))
+        if independent is not None:
+            from .cnvsrc_ipa import CNVSRCReadout
+            secondary = CNVSRCReadout(cnvsrc_model, cnvsrc_personal)
+            if independent['checkpoint'] != secondary.identity:
+                raise ValueError('The posterior and CNVSRC checkpoints differ')
+            if independent['available']:
+                other = _saved_view(archive, 'cnvsrc_', secondary)
+                dist = PairedPronunciationDistribution(dist, other, .35) if dist is not None else other
+        if dist is None:
+            raise ValueError('The posterior contains no visual observations')
     result = dist.sequence_log_probability(units)
     return dict(ipa=units, log_probability=result if isfinite(result) else None)

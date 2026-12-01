@@ -82,3 +82,48 @@ comparisons used the archived personal parameters and calibration counts
 above. If one capture fails, the remaining view supplies the distribution.
 The prediction reports which views were available. Losing both yields a
 failed prediction.
+
+## Independent Mandarin visual encoder
+
+Two crops still share the same visual encoder. On the original 20 queries
+from speaker 158, switching the second crop to an independent encoder
+recovered 64 reference phones missed by the ViSpeR crop pair. The ViSpeR
+crop pair recovered 72 missed by the native-plus-independent pair. Each
+comparison used the same known readings and camera recordings.
+
+The independent model is the published CNVSRC 2025 multi-speaker visual
+baseline. Its own mouth-image stem and twelve encoder blocks supply frame
+evidence. Its attention and CTC readouts map 4,465 Chinese character
+components to 397 shared Mandarin IPA syllables. The remaining syllable
+has a separately initialized low-probability component. Calibration fits
+low-rank projections and a channel-wise affine transform on known
+readings. At query time each model weighs the possible next IPA syllable
+and the possibility of stopping. The normalized geometric mean gives
+the two-crop ViSpeR distribution weight 0.65 and the CNVSRC distribution
+weight 0.35. The saved video evidence retains all three numerical
+representations so that an arbitrary IPA string can be scored again.
+[CNVSRC model and vocabulary](https://github.com/liu12366262626/CNVSRC2025)
+
+On those 20 open queries, pooling the two ViSpeR crops gave 386 edits.
+Pooling the native crop with CNVSRC gave 385. Combining all three gave
+347 edits in 2,315 reference phones (14.99%), with 235 substitutions,
+77 deletions and 35 insertions. All 20 recordings returned predictions.
+The two known speaker adapters used the same 17 readings. The open
+comparison used a beam of eight and proposed four completed syllable
+paths for exact IPA rescoring.
+
+The same weights and search settings gave 315 edits in 2,180 phones
+(14.45%) on the second development speaker, 019, after 21 known readings.
+There were 203 substitutions, 76 deletions and 36 insertions on the 20
+recordings. The paired crops had given 358 edits on these recordings.
+Across the two speakers the three visual inputs gave 662/4,495 (14.73%),
+compared with 744/4,495 for the crop pair. Reaching strictly below 10%
+on this pool requires a further 213 fewer edits.
+
+On a new speaker (018), processing 16 raw known recordings containing
+160.53 seconds of speech and saving both personal parameter sets took
+463.73 seconds on the Apple M5 CPU. The primary parameters were on disk
+at 405.24 seconds. These timings start with the recorded files already
+available and an empty observation cache. Whole-machine memory peaked
+at 16.33 GiB on the completed run, with zero additional swap-out. An
+earlier attempt stopped at the 18.8 GiB memory threshold.

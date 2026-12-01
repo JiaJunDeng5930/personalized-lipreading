@@ -9,6 +9,16 @@
     "url": "https://dlib.net/files/shape_predictor_68_face_landmarks.dat.bz2",
     "sha256": "7d6637b8f34ddb0c1363e09a4628acb34314019ec3566fd66b80c04dda6980f5"
   },
+  "cnvsrc/model_avg_cncvs_2_3_cnvsrc.pth": {
+    "group": "cnvsrc",
+    "url": "https://huggingface.co/ReflectionL/CNVSRC2025Baseline/resolve/b16f238d0df860da7e3b9834f959780b1d388f44/model_avg_cncvs_2_3_cnvsrc.pth",
+    "sha256": "577cd9558eea111683a406bc25d69c7161cdb79534c2273fc0d0f044c356231c"
+  },
+  "cnvsrc/char_units.txt": {
+    "group": "cnvsrc",
+    "url": "https://raw.githubusercontent.com/liu12366262626/CNVSRC2025/e5c4454016ba4eef9e586e77dd58e8981bb5c3e1/VSR/datamodule/char_units.txt",
+    "sha256": "635e12ebb5f7dcd60637a4f3c329cd543f1e0e34aa4a6d62ba87185c3666aae0"
+  },
   "s1.zip": {
     "group": "s1",
     "url": "https://zenodo.org/records/3625687/files/s1.zip?download=1",

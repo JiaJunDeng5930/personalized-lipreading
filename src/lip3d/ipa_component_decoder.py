@@ -183,17 +183,20 @@ class PronunciationDistribution:
 class PairedPronunciationDistribution(PronunciationDistribution):
     """Pool the next-syllable distributions from two views of one recording."""
 
-    def __init__(self, first, second):
+    def __init__(self, first, second, second_weight=.5):
         if first.inventory.groups != second.inventory.groups:
             raise ValueError('Both views require the same IPA syllable inventory')
+        if not 0. < second_weight < 1.:
+            raise ValueError('Both visual distributions require positive weight')
         self.views = (first, second)
+        self.second_weight = second_weight
         self.decoder, self.inventory = first.decoder, first.inventory
         self.start = (first.start, second.start)
         self.max_groups = min(first.max_groups, second.max_groups)
 
     def next_symbols(self, state):
         (left, x, a), (right, y, b) = [view.next_symbols(s) for view, s in zip(self.views, state, strict=True)]
-        pooled = .5 * (left + right)
+        pooled = (1. - self.second_weight) * left + self.second_weight * right
         return pooled - np.logaddexp.reduce(pooled, axis=1, keepdims=True), (x, y), (a, b)
 
     def advance(self, state, parents, symbols, logits, ctc):

@@ -9,8 +9,8 @@ from lip3d.ipa_component_decoder import IPAComponentDecoder, PairedPronunciation
 from lip3d.ipa_syllable_search import SyllableInventory
 
 
-@pytest.mark.parametrize('paired', [False, True])
-def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabifications(paired):
+@pytest.mark.parametrize('views', [1, 2, 3])
+def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabifications(views):
     rng = torch.Generator().manual_seed(534)
     def rand(*shape):
         return torch.randn(shape, generator=rng, dtype=torch.float64) * .4
@@ -36,7 +36,7 @@ def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabificat
     inventory = SyllableInventory([('a',), ('b',), ('a', 'b')])
     video = rand(3, width)
     dist = PronunciationDistribution(decoder, inventory, video, torch.ones(3, dtype=torch.bool), .3)
-    if paired:
+    if views >= 2:
         alt = PronunciationDistribution(decoder, inventory, rand(4, width), torch.ones(4, dtype=torch.bool), .3)
         left, _, _ = dist.next_symbols(dist.start)
         right, _, _ = alt.next_symbols(alt.start)
@@ -44,6 +44,13 @@ def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabificat
         mixed, _, _ = dist.next_symbols(dist.start)
         product = np.sqrt(np.exp(left) * np.exp(right))
         np.testing.assert_allclose(np.exp(mixed), product / product.sum())
+    if views == 3:
+        third = PronunciationDistribution(decoder, inventory, rand(5, width), torch.ones(5, dtype=torch.bool), .3)
+        other, _, _ = third.next_symbols(third.start)
+        dist = PairedPronunciationDistribution(dist, third, .35)
+        combined, _, _ = dist.next_symbols(dist.start)
+        expected = np.exp(.65 * mixed + .35 * other)
+        np.testing.assert_allclose(np.exp(combined), expected / expected.sum())
     scores = dist.search(beam=128, top=128)
     mass = defaultdict(float)
     for path, score in scores.items():

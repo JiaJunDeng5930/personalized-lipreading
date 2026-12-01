@@ -90,6 +90,16 @@ def main():
     component_adapt = commands.add_parser('component-adapt')
     component_predict = commands.add_parser('component-predict')
     component_score = commands.add_parser('component-score')
+    independent_import = commands.add_parser('cnvsrc-import', help='import the independent Mandarin visual encoder')
+    for artifact in ('weights', 'tokens', 'inventory', 'stem', 'output'):
+        independent_import.add_argument(f'--{artifact}', required=True)
+    independent_encode = commands.add_parser('cnvsrc-encode', help='encode captured CNVSRC mouth observations')
+    independent_adapt = commands.add_parser('cnvsrc-adapt', help='adapt the independent IPA readout to known readings')
+    for action in (independent_encode, independent_adapt):
+        for artifact in ('manifest', 'model', 'output'):
+            action.add_argument(f'--{artifact}', required=True)
+    independent_encode.add_argument('--block-size', type=int, default=128)
+    independent_adapt.add_argument('--steps', type=int, default=80)
     for action in (component_adapt, component_predict, component_score):
         action.add_argument('--backbone', required=True)
         action.add_argument('--model', required=True)
@@ -102,9 +112,12 @@ def main():
     component_adapt.add_argument('--seed', type=int, default=271)
     for action in (component_predict, component_score):
         action.add_argument('--personal')
+        action.add_argument('--cnvsrc-model', help='imported independent IPA readout')
+        action.add_argument('--cnvsrc-personal', help='personal parameters for that independent readout')
     component_predict.add_argument('--beam', type=int, default=8)
     component_predict.add_argument('--top', type=int, default=8)
     component_predict.add_argument('--alternate-manifest', help='second visual observations of the same recordings')
+    component_predict.add_argument('--cnvsrc-manifest', help='independently encoded views of the same recordings')
     component_score.add_argument('--posterior', required=True)
     component_score.add_argument('--units', nargs='*', required=True)
     syllable_adapt = commands.add_parser('syllable-adapt')
@@ -148,6 +161,12 @@ def main():
     elif command == 'component-adapt':
         from lip3d.ipa_component_adaptation import adapt
         result = adapt(**args)
+    elif command == 'cnvsrc-import':
+        from lip3d.cnvsrc_ipa_weights import import_checkpoint
+        result = import_checkpoint(**args)
+    elif command in ('cnvsrc-encode', 'cnvsrc-adapt'):
+        from lip3d import cnvsrc_ipa
+        result = getattr(cnvsrc_ipa, command.removeprefix('cnvsrc-'))(**args)
     elif command.startswith('component-'):
         from lip3d import ipa_component_workflow
         operation = command.removeprefix('component-')

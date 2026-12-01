@@ -51,6 +51,35 @@ python scripts/duration_ipa.py component-predict --backbone "$backbone" \
   --alternate-manifest "$out/smoothed/manifest.jsonl" --output "$out/paired"
 ```
 
+还可以让独立训练的 CNVSRC 视觉模型读取同一段录像。导入时把它的输出映射到主模型的 IPA 音节表，同时生成它自己的嘴部图像前端。下面的 `cnvsrc_weights` 指向发布的 `model_avg_cncvs_2_3_cnvsrc.pth`，`cnvsrc_tokens` 指向对应的 `VSR/datamodule/char_units.txt`。`raw_known` 中的录像带有已知朗读内容。查询清单只需录像，两个视觉编码器会核对原片摘要。[CNVSRC 基线与词表](https://github.com/liu12366262626/CNVSRC2025) 和[发布的视觉权重](https://huggingface.co/ReflectionL/CNVSRC2025Baseline)。
+
+```bash
+independent="$out/cnvsrc"
+python scripts/download_assets.py --groups cnvsrc --output "$out/assets"
+cnvsrc_weights="$out/assets/cnvsrc/model_avg_cncvs_2_3_cnvsrc.pth"
+cnvsrc_tokens="$out/assets/cnvsrc/char_units.txt"
+python scripts/duration_ipa.py cnvsrc-import --weights "$cnvsrc_weights" --tokens "$cnvsrc_tokens" \
+  --inventory "$out/source.pt" --stem "$stem" --output "$independent"
+encode_cnvsrc() {
+  python scripts/duration_ipa.py capture-smoothed --manifest "$2" \
+    --landmarks work/visual-reference/assets/landmarks.dat --stem "$independent/stem.pt" \
+    --output "$independent/$1-camera"
+  python scripts/duration_ipa.py cnvsrc-encode --model "$independent/readout.pt" \
+    --manifest "$independent/$1-camera/manifest.jsonl" --output "$independent/$1"
+}
+encode_cnvsrc known "$raw_known"
+encode_cnvsrc query "$raw_query"
+python scripts/duration_ipa.py cnvsrc-adapt --model "$independent/readout.pt" \
+  --manifest "$independent/known/manifest.jsonl" --output "$independent/personal.pt"
+python scripts/duration_ipa.py component-predict --backbone "$backbone" \
+  --model "$out/source.pt" --personal "$out/personal.pt" --manifest "$query" \
+  --alternate-manifest "$out/smoothed/manifest.jsonl" --cnvsrc-model "$independent/readout.pt" \
+  --cnvsrc-personal "$independent/personal.pt" --cnvsrc-manifest "$independent/query/manifest.jsonl" \
+  --output "$out/three-views"
+```
+
+用 `component-score` 对保存的三路观测重新计算任意 IPA 序列的概率时，传入相同的 `--cnvsrc-model` 和 `--cnvsrc-personal`，再指定 `--posterior` 和 `--units`。
+
 ## 复跑中文 v0.10 基线
 
 这一流程使用项目目录中已有的训练状态、三维运动和权重。基座用指定朗读的已对齐音素目标做个人适配。查询清单只提供样本身份和运动文件等元数据，参考文字只在评分时读取。
