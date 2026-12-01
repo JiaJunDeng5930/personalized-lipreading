@@ -16,6 +16,30 @@ python -m pip install -r requirements-macos.txt
 
 Linux x86_64 的 CPU 环境使用 [requirements-cpu.txt](../requirements-cpu.txt)。安装该清单后，运行 `python -m pip install -e '.[test,mandarin,articulatory,audio-phone-targets]'`。
 
+## 从视频直接预测普通话 IPA
+
+这套模型按音节读取视频，输出普通话宽式 IPA 音素序列。每个候选附带整条序列的概率。校准使用指定朗读的视频和已知读材，查询清单只提供视频观测。模型和评分方法见 [ADR 0048](adr/0048-video-conditioned-ipa-syllable-history.md)。
+
+下面的例子使用本项目归档的 ViSpeR 基座与源适配参数。`known`、`query` 分别指向 `duration_ipa.py capture` 生成的两份 `manifest.jsonl`。两批录像来自同一位新说话人，使用相同的采集前端，录制 ID 互不重叠。
+
+```bash
+backbone=work/visual-reference/assets/visper_vsr_base.pth
+stem=work/ipa-goal/speaker-held-out/visper-warm/raw-development/public-stem.pt
+out=work/personal-ipa
+
+python scripts/duration_ipa.py component-import --backbone "$backbone" \
+  --adapter work/visual-reference/tail-source-expanded-joint/adapter.pt \
+  --tokens work/visual-reference/assets/visper/spm/unigram/unigram_units.txt \
+  --stem "$stem" --output "$out/source.pt"
+python scripts/duration_ipa.py component-adapt --backbone "$backbone" \
+  --model "$out/source.pt" --manifest "$known" --output "$out/personal.pt"
+python scripts/duration_ipa.py component-predict --backbone "$backbone" \
+  --model "$out/source.pt" --personal "$out/personal.pt" \
+  --manifest "$query" --output "$out/query"
+```
+
+`query/predictions.jsonl` 中 `candidates` 的第一项是模型首选。锁定预测后，可用 `scripts/evaluate_ipa.py` 对完整查询清单评分。要查询另一条发音的概率，把该录像输出的 `posterior` 路径交给 `component-score`，并通过 `--units` 按音素逐项传入，例如 `--units n i`。
+
 ## 复跑中文 v0.10 基线
 
 这一流程使用项目目录中已有的训练状态、三维运动和权重。基座用指定朗读的已对齐音素目标做个人适配。查询清单只提供样本身份和运动文件等元数据，参考文字只在评分时读取。

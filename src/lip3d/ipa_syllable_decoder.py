@@ -18,35 +18,14 @@ class PreparedVideo(NamedTuple):
     visible: Tensor
 
 
-class IPASyllableDecoder:
-    """Run the pre-normalized syllable decoder with checkpoint tensors.
+class VisualDecoderLayers:
+    """Transformer layers shared by fixed and video-conditioned IPA embeddings."""
 
-    The supplied tensors are used directly so gradients reach their owner.
-    Input token IDs index the embedding, whose final row is BOS. The output
-    has one raw logit per syllable group. A checkpoint may provide multiple
-    output components for the same syllable.
-    """
-
-    def __init__(self, parameters: Mapping[str, Tensor], heads: int = 12):
+    def __init__(self, parameters: Mapping[str, Tensor], width: int, heads: int):
+        if width < 1 or heads < 1 or width % heads:
+            raise ValueError("Decoder width must be positive and divisible by its heads")
         self._parameters = parameters
-        components, self.width = parameters["output_layer.weight"].shape
-        entries, embedding_width = parameters["embed.0.weight"].shape
-        self.groups = entries - 1
-        if self.groups < 1 or self.width < 1 or heads < 1 or self.width % heads:
-            raise ValueError("The decoder needs groups and a positive width divisible by its heads")
-        if embedding_width != self.width:
-            raise ValueError("The decoder embedding and readout must have the same width")
-        self._component_groups = parameters.get("output_layer.component_groups")
-        if self._component_groups is None:
-            if components != self.groups:
-                raise ValueError("The decoder embedding must contain one final BOS row")
-        else:
-            groups = self._component_groups
-            if (groups.shape != (components,) or groups.dtype != torch.long
-                    or groups.device != parameters["output_layer.weight"].device
-                    or components < self.groups or (groups < 0).any() or (groups >= self.groups).any()
-                    or (torch.bincount(groups, minlength=self.groups) == 0).any()):
-                raise ValueError("Output components must cover each IPA syllable")
+        self.width = width
         layers = sorted({int(key.split(".", 2)[1]) for key in parameters if key.startswith("decoders.")})
         if not layers or layers != list(range(len(layers))):
             raise ValueError("Decoder layers must form a nonempty sequence starting at zero")
@@ -54,9 +33,8 @@ class IPASyllableDecoder:
         self.heads = heads
         self.head_width = self.width // heads
 
-    def _embed(self, tokens: Tensor, start: int) -> Tensor:
-        values = F.embedding(tokens, self._parameters["embed.0.weight"])
-        positions = torch.arange(start, start + tokens.shape[1], device=values.device, dtype=torch.float32)
+    def positioned(self, values: Tensor, start: int) -> Tensor:
+        positions = torch.arange(start, start + values.shape[1], device=values.device, dtype=torch.float32)
         channels = torch.arange(0, self.width, 2, device=values.device, dtype=torch.float32)
         angles = positions[:, None] * torch.exp(channels * -(math.log(10000.0) / self.width))
         positions = torch.stack((angles.sin(), angles.cos()), dim=-1).flatten(1)[:, :self.width]
@@ -123,6 +101,65 @@ class IPASyllableDecoder:
         key_values = tuple(self._project_key_values(visual, f"{prefix}.src_attn") for prefix in self._layers)
         return PreparedVideo(key_values, visible[:, None, None, :])
 
+    def prepare_video(self, visual: Tensor, visible: Tensor) -> PreparedVideo:
+        """Project one video's frame features once for all decoding branches."""
+        return self._prepare_video(visual.unsqueeze(0), visible.unsqueeze(0))
+
+    def step_embedding(
+        self, embedding: Tensor, position: int, video: PreparedVideo, cache: DecoderCache | None = None,
+    ) -> tuple[Tensor, DecoderCache]:
+        if cache is None:
+            if position != 0:
+                raise ValueError("The first decoder step must be at position zero")
+        elif len(cache) != len(self._layers) or cache[0][0].shape[2] != position:
+            raise ValueError("The decoder position must follow the cached token prefix")
+        values = self.positioned(embedding[:, None], position)
+        updated = []
+        for layer, (prefix, source) in enumerate(zip(self._layers, video.key_values, strict=True)):
+            previous = None if cache is None else cache[layer]
+            values, history = self._layer(values, prefix, source, video.visible, None, previous)
+            updated.append(history)
+        return values[:, 0, :], tuple(updated)
+
+    @staticmethod
+    def select_cache(cache: DecoderCache, parents: Tensor) -> DecoderCache:
+        """Select and duplicate prefix caches for the next set of branches."""
+        return tuple((key.index_select(0, parents), value.index_select(0, parents)) for key, value in cache)
+
+
+class IPASyllableDecoder(VisualDecoderLayers):
+    """Run the pre-normalized syllable decoder with checkpoint tensors.
+
+    The supplied tensors are used directly so gradients reach their owner.
+    Input token IDs index the embedding, whose final row is BOS. The output
+    has one raw logit per syllable group. A checkpoint may provide multiple
+    output components for the same syllable.
+    """
+
+    def __init__(self, parameters: Mapping[str, Tensor], heads: int = 12):
+        components, width = parameters["output_layer.weight"].shape
+        super().__init__(parameters, width, heads)
+        entries, embedding_width = parameters["embed.0.weight"].shape
+        self.groups = entries - 1
+        if self.groups < 1:
+            raise ValueError("The decoder needs groups and a positive width divisible by its heads")
+        if embedding_width != self.width:
+            raise ValueError("The decoder embedding and readout must have the same width")
+        self._component_groups = parameters.get("output_layer.component_groups")
+        if self._component_groups is None:
+            if components != self.groups:
+                raise ValueError("The decoder embedding must contain one final BOS row")
+        else:
+            groups = self._component_groups
+            if (groups.shape != (components,) or groups.dtype != torch.long
+                    or groups.device != parameters["output_layer.weight"].device
+                    or components < self.groups or (groups < 0).any() or (groups >= self.groups).any()
+                    or (torch.bincount(groups, minlength=self.groups) == 0).any()):
+                raise ValueError("Output components must cover each IPA syllable")
+
+    def _embed(self, tokens: Tensor, start: int) -> Tensor:
+        return self.positioned(F.embedding(tokens, self._parameters["embed.0.weight"]), start)
+
     def _readout(self, values: Tensor) -> Tensor:
         logits = self._linear(self._norm(values, "after_norm"), "output_layer")
         if self._component_groups is None:
@@ -159,28 +196,10 @@ class IPASyllableDecoder:
             values, _ = self._layer(values, prefix, source, video.visible, allowed)
         return self._readout(values)
 
-    def prepare_video(self, visual: Tensor, visible: Tensor) -> PreparedVideo:
-        """Project one video's frame features once for all decoding branches."""
-        return self._prepare_video(visual.unsqueeze(0), visible.unsqueeze(0))
-
     def step(
         self, tokens: Tensor, position: int, video: PreparedVideo, cache: DecoderCache | None = None,
     ) -> tuple[Tensor, DecoderCache]:
         """Score the latest token per branch, starting with BOS at position zero."""
-        if cache is None:
-            if position != 0:
-                raise ValueError("The first decoder step must be at position zero")
-        elif len(cache) != len(self._layers) or cache[0][0].shape[2] != position:
-            raise ValueError("The decoder position must follow the cached token prefix")
-        values = self._embed(tokens[:, None], position)
-        updated = []
-        for layer, (prefix, source) in enumerate(zip(self._layers, video.key_values, strict=True)):
-            previous = None if cache is None else cache[layer]
-            values, history = self._layer(values, prefix, source, video.visible, None, previous)
-            updated.append(history)
-        return self._readout(values[:, 0, :]), tuple(updated)
-
-    @staticmethod
-    def select_cache(cache: DecoderCache, parents: Tensor) -> DecoderCache:
-        """Select and duplicate prefix caches for the next set of branches."""
-        return tuple((key.index_select(0, parents), value.index_select(0, parents)) for key, value in cache)
+        embeddings = F.embedding(tokens, self._parameters["embed.0.weight"])
+        values, updated = self.step_embedding(embeddings, position, video, cache)
+        return self._readout(values), updated

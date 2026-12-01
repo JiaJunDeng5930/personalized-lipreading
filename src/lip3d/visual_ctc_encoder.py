@@ -96,7 +96,7 @@ def convolution(x, tensors, visible):
     return pointwise(activated, 'pointwise_cov2')
 
 
-def encode_appearance(appearance, visible, tensors, layers, block_size, float16_boundaries=()):
+def encode_appearance(appearance, visible, tensors, layers, block_size, float16_boundaries=(), *, final_norm=True):
     """Read a whole clip with bounded attention workspace and explicit missing frames."""
     if (appearance.ndim != 2 or visible.shape != (len(appearance),)
             or not visible.any() or block_size < 1):
@@ -112,6 +112,8 @@ def encode_appearance(appearance, visible, tensors, layers, block_size, float16_
         x = layer_norm(x, layer, 'norm_final')
         if boundary in float16_boundaries:
             x = x.astype(np.float16).astype(np.float32)
+    if not final_norm:
+        return x
     x = layer_norm(x, tensors, 'after_norm')
     if len(layers) + 1 in float16_boundaries:
         x = x.astype(np.float16).astype(np.float32)

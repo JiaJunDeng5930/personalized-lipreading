@@ -92,7 +92,15 @@ def import_checkpoint(visual, adapter, stem, output, ipa=None, blank_bias_offset
 
 class VisualCTC:
     def __init__(self, checkpoint):
-        source = _load(checkpoint)
+        self._initialize(_load(checkpoint))
+
+    @classmethod
+    def from_parameters(cls, source):
+        model = cls.__new__(cls)
+        model._initialize(source)
+        return model
+
+    def _initialize(self, source):
         if source.get('schema') != CHECKPOINT_SCHEMA:
             raise ValueError('Unsupported visual IPA CTC checkpoint')
         self.stem_sha256 = source['stem_sha256']

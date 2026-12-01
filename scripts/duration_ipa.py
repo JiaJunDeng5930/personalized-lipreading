@@ -76,6 +76,29 @@ def main():
     context_predict.add_argument('--personal')
     context_predict.add_argument('--beam', type=int, default=64)
     context_predict.add_argument('--top', type=int, default=8)
+    component_import = commands.add_parser('component-import')
+    for artifact in ('backbone', 'adapter', 'tokens', 'stem', 'output'):
+        component_import.add_argument(f'--{artifact}', required=True)
+    component_import.add_argument('--known', help='Known-reading manifest for an already personal adapter')
+    component_adapt = commands.add_parser('component-adapt')
+    component_predict = commands.add_parser('component-predict')
+    component_score = commands.add_parser('component-score')
+    for action in (component_adapt, component_predict, component_score):
+        action.add_argument('--backbone', required=True)
+        action.add_argument('--model', required=True)
+    for action in (component_adapt, component_predict):
+        action.add_argument('--manifest', required=True)
+        action.add_argument('--output', required=True)
+        action.add_argument('--block-size', type=int, default=128)
+    component_adapt.add_argument('--steps', type=int, default=80)
+    component_adapt.add_argument('--rate', type=float, default=.0001)
+    component_adapt.add_argument('--seed', type=int, default=271)
+    for action in (component_predict, component_score):
+        action.add_argument('--personal')
+    component_predict.add_argument('--beam', type=int, default=8)
+    component_predict.add_argument('--top', type=int, default=8)
+    component_score.add_argument('--posterior', required=True)
+    component_score.add_argument('--units', nargs='*', required=True)
     syllable_adapt = commands.add_parser('syllable-adapt')
     syllable_predict = commands.add_parser('syllable-predict')
     syllable_score = commands.add_parser('syllable-score')
@@ -111,6 +134,13 @@ def main():
         if operation == 'import':
             operation = 'import_checkpoint'
         result = getattr(visual_ctc_workflow, operation)(**args)
+    elif command == 'component-adapt':
+        from lip3d.ipa_component_adaptation import adapt
+        result = adapt(**args)
+    elif command.startswith('component-'):
+        from lip3d import ipa_component_workflow
+        operation = command.removeprefix('component-')
+        result = getattr(ipa_component_workflow, 'import_checkpoint' if operation == 'import' else operation)(**args)
     elif command.startswith('syllable-'):
         from lip3d import ipa_syllable_workflow
         result = getattr(ipa_syllable_workflow, command.removeprefix('syllable-'))(**args)
