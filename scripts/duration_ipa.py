@@ -42,6 +42,13 @@ def main():
     capture.add_argument('--device', default='auto')
     capture.add_argument('--stem')
     capture.add_argument('--batch-size', type=int, default=32)
+    smoothed = commands.add_parser('capture-smoothed')
+    smoothed.add_argument('--manifest', required=True)
+    smoothed.add_argument('--output', required=True)
+    smoothed.add_argument('--landmarks', required=True, help='dlib 68-point shape predictor')
+    smoothed.add_argument('--stem', required=True)
+    smoothed.add_argument('--device', default='cpu')
+    smoothed.add_argument('--batch-size', type=int, default=8)
     predict = commands.add_parser('predict')
     predict.add_argument('--manifest', required=True)
     predict.add_argument('--checkpoint', required=True)
@@ -97,6 +104,7 @@ def main():
         action.add_argument('--personal')
     component_predict.add_argument('--beam', type=int, default=8)
     component_predict.add_argument('--top', type=int, default=8)
+    component_predict.add_argument('--alternate-manifest', help='second visual observations of the same recordings')
     component_score.add_argument('--posterior', required=True)
     component_score.add_argument('--units', nargs='*', required=True)
     syllable_adapt = commands.add_parser('syllable-adapt')
@@ -128,6 +136,9 @@ def main():
         from lip3d.duration_observations import capture_manifest
         args.pop('appearance_only')
         result = capture_manifest(**args)
+    elif command == 'capture-smoothed':
+        from lip3d.smoothed_appearance import capture as capture_smoothed
+        result = capture_smoothed(**args)
     elif command.startswith('context-ctc-'):
         from lip3d import visual_ctc_workflow
         operation = command.removeprefix('context-ctc-')

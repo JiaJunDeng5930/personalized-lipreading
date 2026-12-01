@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from .common import read_jsonl, sha256, write_jsonl
-from .ipa_component_decoder import IPAComponentDecoder, PronunciationDistribution
+from .ipa_component_decoder import IPAComponentDecoder, PairedPronunciationDistribution, PronunciationDistribution
 from .ipa_syllable_search import SyllableInventory
 from .visual_ctc_workflow import CHECKPOINT_SCHEMA, VisualCTC, _load, _save
 
@@ -19,6 +19,7 @@ from .visual_ctc_workflow import CHECKPOINT_SCHEMA, VisualCTC, _load, _save
 SCHEMA = 'lip3d.ipa-component.v1'
 PERSONAL = 'lip3d.ipa-component-personal.v1'
 EVIDENCE = 'lip3d.ipa-component-evidence.v1'
+DUAL_VIEW = 'equal-log-pool-per-syllable'
 
 
 def import_checkpoint(backbone, adapter, tokens, stem, output, known=None):
@@ -167,38 +168,77 @@ class ComponentModel:
                                          torch.from_numpy(visible), ctc_weight=.30)
 
 
+def _queries(manifest, known):
+    rows = read_jsonl(manifest)
+    ids = [r['id'] for r in rows]
+    if (not rows or len(set(ids)) != len(ids) or known.intersection(ids)
+            or any({'ipa', 'ipa_variants', 'text', 'audio', 'syllables'} & r.keys() for r in rows)):
+        raise ValueError('Supply unique video queries separate from calibration')
+    return rows
+
+
+def _video_digest(row):
+    with np.load(row['observations'], allow_pickle=False) as archive:
+        return json.loads(archive['metadata'].item()).get('video_sha256')
+
+
+def _available_views(row, alternate):
+    if alternate is None:
+        if row.get('status') == 'failed':
+            raise ValueError(row.get('error', 'Capture failed'))
+        return [row], {}
+    if row.get('speaker') != alternate.get('speaker'):
+        raise ValueError('The two views name different speakers')
+    detail = dict(primary_status=row.get('status', 'ok'), alternate_status=alternate.get('status', 'ok'))
+    available = [r for r in (row, alternate) if r.get('status') != 'failed']
+    if not available:
+        raise ValueError('Both views failed to capture the mouth')
+    digests = [_video_digest(r) for r in available]
+    declared = [r['video_sha256'] for r in (row, alternate) if r.get('video_sha256')]
+    if (len(available) == 2 or declared) and (not all(digests) or len(set(digests + declared)) != 1):
+        raise ValueError('The two sets of observations must come from the same video')
+    return available, detail
+
+
 @torch.inference_mode()
-def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, block_size=128):
+def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, block_size=128, alternate_manifest=None):
     if min(beam, top, block_size) < 1:
         raise ValueError('Expected positive search and block sizes')
     recognizer = ComponentModel(backbone, model, personal)
-    rows = read_jsonl(manifest)
-    ids = [r['id'] for r in rows]
-    if (not rows or len(set(ids)) != len(ids) or recognizer.known.intersection(ids)
-            or any({'ipa', 'ipa_variants', 'text', 'audio', 'syllables'} & r.keys() for r in rows)):
-        raise ValueError('Supply unique video queries separate from calibration')
+    rows = _queries(manifest, recognizer.known)
+    alternates = {}
+    if alternate_manifest:
+        alternates = {r['id']: r for r in _queries(alternate_manifest, recognizer.known)}
+        if {r['id'] for r in rows} != alternates.keys():
+            raise ValueError('Both views must list every recording')
     output = Path(output)
     predictions = []
-    metadata = json.dumps(recognizer.identity, sort_keys=True)
     for row in rows:
         identifier = row['id']
         try:
-            if row.get('status') == 'failed':
-                raise ValueError(row.get('error', 'Capture failed'))
             if recognizer.speaker is not None and row.get('speaker') != recognizer.speaker:
                 raise ValueError('Query speaker differs from the personal checkpoint')
-            hidden, visible, clock = recognizer.observe(row, block_size)
-            candidates = recognizer.distribution(hidden, visible).candidates(beam, top)
+            views, detail = _available_views(row, alternates.get(identifier))
+            hidden, visible, clock = recognizer.observe(views[0], block_size)
+            dist = recognizer.distribution(hidden, visible)
+            evidence = dict(hidden=hidden, visible=visible, timestamps=clock)
+            identity = recognizer.identity.copy()
+            if len(views) == 2:
+                h, v, t = recognizer.observe(views[1], block_size)
+                dist = PairedPronunciationDistribution(dist, recognizer.distribution(h, v))
+                evidence.update(alternate_hidden=h, alternate_visible=v, alternate_timestamps=t)
+                identity['pooling'] = DUAL_VIEW
+            candidates = dist.candidates(beam, top)
             log_mass = np.logaddexp.reduce([c['log_probability'] for c in candidates])
+            metadata = json.dumps(identity, sort_keys=True)
             fingerprint = hash_bytes(metadata.encode())
             fingerprint.update(identifier.encode())
-            for array in (hidden, visible, clock):
+            for array in evidence.values():
                 fingerprint.update(array.tobytes())
             posterior = output / 'posteriors' / (fingerprint.hexdigest() + '.npz')
-            _save(posterior, lambda f: np.savez_compressed(
-                f, hidden=hidden, visible=visible, timestamps=clock, metadata=metadata))
+            _save(posterior, lambda f: np.savez_compressed(f, **evidence, metadata=metadata))
             predictions.append(dict(id=identifier, status='ok', posterior=str(posterior.resolve()),
-                                    candidates=candidates, omitted_probability=max(0., -expm1(log_mass))))
+                                    candidates=candidates, omitted_probability=max(0., -expm1(log_mass)), **detail))
         except (ValueError, OSError, KeyError) as error:
             predictions.append(dict(id=identifier, status='failed', error=str(error)))
     write_jsonl(output / 'predictions.jsonl', predictions)
@@ -209,11 +249,18 @@ def predict(manifest, backbone, model, output, personal=None, beam=8, top=8, blo
 def score(posterior, backbone, model, units, personal=None):
     recognizer = ComponentModel(backbone, model, personal, load_visual=False)
     with np.load(posterior, allow_pickle=False) as archive:
-        if json.loads(archive['metadata'].item()) != recognizer.identity:
+        identity = json.loads(archive['metadata'].item())
+        pooling = identity.pop('pooling', None)
+        if identity != recognizer.identity or pooling not in (None, DUAL_VIEW):
             raise ValueError('The posterior and IPA checkpoints differ')
-        hidden, visible, times = (archive[name] for name in ('hidden', 'visible', 'timestamps'))
-    if (hidden.shape != (len(times), recognizer.decoder.width) or visible.dtype != bool
-            or visible.shape != (len(times),) or not visible.any() or not np.isfinite(hidden).all()):
-        raise ValueError('Invalid video posterior')
-    result = recognizer.distribution(hidden, visible).sequence_log_probability(units)
+        views = []
+        for prefix in (('', 'alternate_') if pooling else ('',)):
+            hidden, visible, times = (archive[prefix + name] for name in ('hidden', 'visible', 'timestamps'))
+            if (times.ndim != 1 or hidden.shape != (len(times), recognizer.decoder.width) or visible.dtype != bool
+                    or visible.shape != times.shape or not visible.any() or not np.isfinite(hidden).all()
+                    or not np.isfinite(times).all() or (np.diff(times) <= 0).any()):
+                raise ValueError('Invalid video posterior')
+            views.append(recognizer.distribution(hidden, visible))
+    dist = PairedPronunciationDistribution(*views) if pooling else views[0]
+    result = dist.sequence_log_probability(units)
     return dict(ipa=units, log_probability=result if isfinite(result) else None)

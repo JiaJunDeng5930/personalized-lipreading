@@ -40,6 +40,17 @@ python scripts/duration_ipa.py component-predict --backbone "$backbone" \
 
 `query/predictions.jsonl` 中 `candidates` 的第一项是模型首选。锁定预测后，可用 `scripts/evaluate_ipa.py` 对完整查询清单评分。要查询另一条发音的概率，把该录像输出的 `posterior` 路径交给 `component-score`，并通过 `--units` 按音素逐项传入，例如 `--units n i`。
 
+保留原始视频时，也可以把同一张嘴的两种画面合起来识别。`capture-smoothed` 按每秒 25 帧选择真实视频帧，用相邻帧的嘴部标志点稳定裁剪位置。它需要 `extract` 依赖中的 dlib 和 68 点标志模型。`raw_query` 指向包含 `id`、`speaker`、`video` 的原始查询清单。
+
+```bash
+python scripts/duration_ipa.py capture-smoothed --manifest "$raw_query" \
+  --landmarks work/visual-reference/assets/landmarks.dat --stem "$stem" \
+  --batch-size 8 --output "$out/smoothed"
+python scripts/duration_ipa.py component-predict --backbone "$backbone" \
+  --model "$out/source.pt" --personal "$out/personal.pt" --manifest "$query" \
+  --alternate-manifest "$out/smoothed/manifest.jsonl" --output "$out/paired"
+```
+
 ## 复跑中文 v0.10 基线
 
 这一流程使用项目目录中已有的训练状态、三维运动和权重。基座用指定朗读的已对齐音素目标做个人适配。查询清单只提供样本身份和运动文件等元数据，参考文字只在评分时读取。

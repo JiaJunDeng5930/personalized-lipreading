@@ -62,3 +62,23 @@ fit the 17 known readings for 158. Its 32 queries gave 658/3,502 (18.79%),
 compared with 991/3,502 for ADR 0047. The archived personal adapter on
 those same 32 queries gave 617/3,502. These two personal checkpoints have
 different fitting histories.
+
+## Two views of the same camera recording
+
+A second crop aligns five dlib landmarks after smoothing over up to six
+observations on each side. It samples the nearest distinct source frames at
+25 Hz. The native view retains the original presentation times. The two
+views share an IPA prefix and keep separate attention and CTC states. Their
+next-syllable probabilities are combined by a normalized geometric mean.
+Each view can therefore support a different local reading while producing
+one distribution over complete IPA sequences. Both observations must have
+the same raw-video digest.
+
+For the 20 original queries from speaker 158, the native view gave 425
+edits, the alternate view gave 401, and pooling them gave 386. On the 20
+queries from speaker 019, pooling gave 358 edits versus 372 for the native
+view. Together the paired views made 744/4,495 errors (16.55%). These open
+comparisons used the archived personal parameters and calibration counts
+above. If one capture fails, the remaining view supplies the distribution.
+The prediction reports which views were available. Losing both yields a
+failed prediction.

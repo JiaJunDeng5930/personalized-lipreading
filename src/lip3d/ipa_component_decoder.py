@@ -93,13 +93,19 @@ class PronunciationDistribution:
         self.start = decoder.start(self.video, decoder.frames(hidden))
         self.max_groups = len(hidden)
 
+    def next_symbols(self, state):
+        return self.decoder.next(state, self.weight)
+
+    def advance(self, state, parents, symbols, logits, ctc):
+        return self.decoder.advance(state, parents, symbols, logits, ctc, self.video)
+
     def search(self, beam, top):
         if min(beam, top) < 1:
             raise ValueError('Expected positive search sizes')
         state = self.start
         paths, scores, complete = [()], np.zeros(1), []
         for _ in range(self.max_groups + 1):
-            conditional, logits, ctc = self.decoder.next(state, self.weight)
+            conditional, logits, ctc = self.next_symbols(state)
             total = scores[:, None] + conditional
             complete.extend((float(value), path) for value, path in zip(total[:, -1], paths, strict=True)
                             if np.isfinite(value))
@@ -110,7 +116,7 @@ class PronunciationDistribution:
             if not len(chosen) or (len(complete) == top and complete[-1][0] >= live[chosen[0]]):
                 break
             parents, symbols = np.divmod(chosen, self.decoder.groups)
-            state = self.decoder.advance(state, parents, symbols, logits, ctc, self.video)
+            state = self.advance(state, parents, symbols, logits, ctc)
             paths = [(*paths[p], int(s)) for p, s in zip(parents, symbols, strict=True)]
             scores = live[chosen]
         return dict((path, logp) for logp, path in complete)
@@ -122,7 +128,7 @@ class PronunciationDistribution:
         # At the root all target paths share the same decoder and CTC state.
         parents = np.zeros(len(paths), dtype=int)
         for position in range(max(map(len, paths)) + 1):
-            conditional, logits, ctc = self.decoder.next(state, self.weight)
+            conditional, logits, ctc = self.next_symbols(state)
             chosen = np.array([paths[i][position] if position < len(paths[i]) else self.decoder.eos
                                for i in active], dtype=int)
             scores[active] += conditional[parents, chosen]
@@ -133,7 +139,7 @@ class PronunciationDistribution:
             branches, parents = np.unique(np.column_stack((parents[keep], chosen[keep])),
                                           axis=0, return_inverse=True)
             parents = parents.reshape(-1)
-            state = self.decoder.advance(state, branches[:, 0], branches[:, 1], logits, ctc, self.video)
+            state = self.advance(state, branches[:, 0], branches[:, 1], logits, ctc)
         return scores
 
     def _sequence_scores(self, strings, known_paths, batch_size):
@@ -172,3 +178,24 @@ class PronunciationDistribution:
         scores = self._sequence_scores(strings, complete, batch_size=4)
         return [dict(ipa=list(ipa), log_probability=float(score))
                 for score, ipa in sorted(zip(scores, strings, strict=True), reverse=True)]
+
+
+class PairedPronunciationDistribution(PronunciationDistribution):
+    """Pool the next-syllable distributions from two views of one recording."""
+
+    def __init__(self, first, second):
+        if first.inventory.groups != second.inventory.groups:
+            raise ValueError('Both views require the same IPA syllable inventory')
+        self.views = (first, second)
+        self.decoder, self.inventory = first.decoder, first.inventory
+        self.start = (first.start, second.start)
+        self.max_groups = min(first.max_groups, second.max_groups)
+
+    def next_symbols(self, state):
+        (left, x, a), (right, y, b) = [view.next_symbols(s) for view, s in zip(self.views, state, strict=True)]
+        pooled = .5 * (left + right)
+        return pooled - np.logaddexp.reduce(pooled, axis=1, keepdims=True), (x, y), (a, b)
+
+    def advance(self, state, parents, symbols, logits, ctc):
+        return tuple(view.advance(s, parents, symbols, l, c)
+                     for view, s, l, c in zip(self.views, state, logits, ctc, strict=True))
