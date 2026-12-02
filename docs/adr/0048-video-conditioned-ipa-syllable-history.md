@@ -127,3 +127,28 @@ at 405.24 seconds. These timings start with the recorded files already
 available and an empty observation cache. Whole-machine memory peaked
 at 16.33 GiB on the completed run, with zero additional swap-out. An
 earlier attempt stopped at the 18.8 GiB memory threshold.
+
+## Frozen evaluation after enrollment from raw video
+
+Six people outside source training enrolled with 14–20 known recordings
+each, totaling 150–164 seconds of recorded material per person. Each then
+contributed 20 different query recordings. The compared methods used the
+same query videos in each cohort. Video predictions were sealed before
+reference scoring. The numerator is the sum of insertions, deletions, and
+substitutions in the first IPA prediction. All 120 queries returned an IPA
+sequence and had all three visual inputs available.
+
+| Unseen speakers | Reference phones | Previous model | Two crops | Two crops and independent encoder |
+| --- | ---: | ---: | ---: | ---: |
+| 027, 040, 190 | 7,286 | 2,410 | 1,604 | 1,571 |
+| 018, 165, 185 | 7,105 | 2,101 | 1,441 | 1,459 |
+| All six | 14,391 | 4,511 (31.35%) | 3,045 (21.16%) | 3,030 (21.05%) |
+
+The final method made 2,017 substitutions, 623 deletions and 390
+insertions. Across speakers the error rate ranged from 342/2,404
+(14.23%, speaker 190) to 621/2,143 (28.98%, speaker 040). Adding the
+independent encoder removed 33 errors in the first cohort and added 18 in
+the second. The combined comparison against the previous model removed
+1,481 errors. A further 1,591 fewer errors would be needed to meet the
+strict 10% target on these recordings.
+[Per-speaker counts and prediction digests](../evaluations/mandarin-ipa-six-speakers.json)

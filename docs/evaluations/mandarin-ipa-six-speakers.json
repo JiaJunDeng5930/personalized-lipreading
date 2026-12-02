@@ -1,0 +1,159 @@
+{
+  "task": "First-choice broad Mandarin IPA from query video after raw known-reading enrollment",
+  "lexical_tone": false,
+  "treatment": "component-history baseline and independently encoded third visual input as described in ADR 0048",
+  "cohorts": [
+    {
+      "reference_sha256": "aaf119584da6919d8c1a0795c19ba66c999868c4e609423da8cd087f6fbbf058",
+      "all_views": 60,
+      "queries": 60,
+      "speakers": {
+        "027": {
+          "recordings": 20,
+          "reference_units": 2739,
+          "errors": 608,
+          "known_readings": 16,
+          "known_seconds": 162.3
+        },
+        "040": {
+          "recordings": 20,
+          "reference_units": 2143,
+          "errors": 621,
+          "known_readings": 20,
+          "known_seconds": 157.56666666666666
+        },
+        "190": {
+          "recordings": 20,
+          "reference_units": 2404,
+          "errors": 342,
+          "known_readings": 14,
+          "known_seconds": 164.06666666666666
+        }
+      },
+      "methods": {
+        "baseline": {
+          "substitutions": 1487,
+          "deletions": 527,
+          "insertions": 396,
+          "errors": 2410,
+          "reference_units": 7286,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "87853b2c33367fddffb78f6032e3c10c80d9b488d133cdd3617e04239e74a06a"
+        },
+        "two_crops": {
+          "substitutions": 1055,
+          "deletions": 304,
+          "insertions": 245,
+          "errors": 1604,
+          "reference_units": 7286,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "8797fcac8794cd88e927e24cb74c670ab3924f608733f00196a0b05a6fb706df"
+        },
+        "three_visual_inputs": {
+          "substitutions": 1023,
+          "deletions": 313,
+          "insertions": 235,
+          "errors": 1571,
+          "reference_units": 7286,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "9c5206fe005305416c915c66d3da977a3c02bc4ae214c38c8b01f1d766cd55ef"
+        }
+      }
+    },
+    {
+      "reference_sha256": "f976813ebfaf4c99001022b5eae8d64b98ebaa24061b5dd28f85ec205b08bda7",
+      "all_views": 60,
+      "queries": 60,
+      "speakers": {
+        "018": {
+          "recordings": 20,
+          "reference_units": 2263,
+          "errors": 436,
+          "known_readings": 16,
+          "known_seconds": 160.53333333333333
+        },
+        "165": {
+          "recordings": 20,
+          "reference_units": 2572,
+          "errors": 461,
+          "known_readings": 14,
+          "known_seconds": 150.36666666666667
+        },
+        "185": {
+          "recordings": 20,
+          "reference_units": 2270,
+          "errors": 562,
+          "known_readings": 14,
+          "known_seconds": 155.26666666666668
+        }
+      },
+      "methods": {
+        "baseline": {
+          "substitutions": 1344,
+          "deletions": 441,
+          "insertions": 316,
+          "errors": 2101,
+          "reference_units": 7105,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "9765269204c845def9e7f817c3c3b37d671c0f1e68dd5d5dcd9588f1578fef87"
+        },
+        "two_crops": {
+          "substitutions": 993,
+          "deletions": 273,
+          "insertions": 175,
+          "errors": 1441,
+          "reference_units": 7105,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "7cf4dc860db103f443f81127d44327133cd5d3ecae5a652c63939d43150aeef1"
+        },
+        "three_visual_inputs": {
+          "substitutions": 994,
+          "deletions": 310,
+          "insertions": 155,
+          "errors": 1459,
+          "reference_units": 7105,
+          "failed_predictions": 0,
+          "missing_predictions": 0,
+          "predictions_sha256": "7530585d1b0f4b1b9f0bb6daf5ea22b9ea31bef9a37d3dcd7bd5662ac8fafbf8"
+        }
+      }
+    }
+  ],
+  "pooled": {
+    "baseline": {
+      "substitutions": 2831,
+      "deletions": 968,
+      "insertions": 712,
+      "errors": 4511,
+      "reference_units": 14391,
+      "failed_predictions": 0,
+      "missing_predictions": 0,
+      "per": 0.3134598012646793
+    },
+    "two_crops": {
+      "substitutions": 2048,
+      "deletions": 577,
+      "insertions": 420,
+      "errors": 3045,
+      "reference_units": 14391,
+      "failed_predictions": 0,
+      "missing_predictions": 0,
+      "per": 0.21159057744423598
+    },
+    "three_visual_inputs": {
+      "substitutions": 2017,
+      "deletions": 623,
+      "insertions": 390,
+      "errors": 3030,
+      "reference_units": 14391,
+      "failed_predictions": 0,
+      "missing_predictions": 0,
+      "per": 0.21054825932874713
+    }
+  }
+}
