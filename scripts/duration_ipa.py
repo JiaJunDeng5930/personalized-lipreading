@@ -118,6 +118,8 @@ def main():
     component_predict.add_argument('--top', type=int, default=8)
     component_predict.add_argument('--alternate-manifest', help='second visual observations of the same recordings')
     component_predict.add_argument('--cnvsrc-manifest', help='independently encoded views of the same recordings')
+    component_predict.add_argument('--calibration-readings',
+                                   help='pool shared and personal predictions using syllable counts in these known readings')
     component_score.add_argument('--posterior', required=True)
     component_score.add_argument('--units', nargs='*', required=True)
     syllable_adapt = commands.add_parser('syllable-adapt')

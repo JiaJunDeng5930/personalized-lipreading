@@ -152,3 +152,28 @@ the second. The combined comparison against the previous model removed
 1,481 errors. A further 1,591 fewer errors would be needed to meet the
 strict 10% target on these recordings.
 [Per-speaker counts and prediction digests](../evaluations/mandarin-ipa-six-speakers.json)
+
+## Personal evidence for a sparsely observed syllable
+
+A speaker's short enrollment covers some syllables repeatedly and leaves
+others unheard. At each predicted IPA prefix the shared and personal models
+can therefore contribute different amounts of evidence for different next
+syllables. For a syllable heard `n` times in the prescribed readings, the
+personal log probability receives weight `0.30 + 0.70 * n / (n + 1)`. An
+unheard syllable receives 30% personal weight, one observation gives 65%, and
+three give 82.5%. Every complete reading supplies an ending. The fitted rule
+gives the end decision personal weight `1 - 0.70 / 10001`. The decoder
+normalizes the combined next-step probabilities before extending the prefix.
+
+With freshly fitted personal parameters and the same three visual inputs,
+the ordinary decoder made 401/2,315 errors on development speaker 158 and
+339/2,180 on speaker 019. Weighting by the enrollment counts gave 375 and
+306 errors respectively (681/4,495, 15.15%). Each comparison used the same
+20 queries per speaker and all 40 predictions were present.
+
+Supply the same known-reading manifest used for personal calibration to
+`component-predict --calibration-readings` to enable this rule. The saved
+posterior includes the counts and the shared and personal encodings of each
+available ViSpeR crop. The independent visual features can be shared by its two
+readouts. `component-score` reconstructs the distribution from that
+posterior and the corresponding checkpoints.

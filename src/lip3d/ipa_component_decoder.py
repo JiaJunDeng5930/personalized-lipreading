@@ -181,18 +181,31 @@ class PronunciationDistribution:
 
 
 class PairedPronunciationDistribution(PronunciationDistribution):
-    """Pool the next-syllable distributions from two views of one recording."""
+    """Pool two distributions at each IPA prefix of the same recording."""
 
     def __init__(self, first, second, second_weight=.5):
         if first.inventory.groups != second.inventory.groups:
             raise ValueError('Both views require the same IPA syllable inventory')
-        if not 0. < second_weight < 1.:
+        weight = np.asarray(second_weight)
+        if (weight.shape not in ((), (len(first.inventory.groups) + 1,))
+                or not np.all((weight > 0.) & (weight < 1.))):
             raise ValueError('Both visual distributions require positive weight')
         self.views = (first, second)
-        self.second_weight = second_weight
+        self.second_weight = weight.item() if weight.ndim == 0 else weight
         self.decoder, self.inventory = first.decoder, first.inventory
         self.start = (first.start, second.start)
         self.max_groups = min(first.max_groups, second.max_groups)
+
+    @classmethod
+    def from_calibration_counts(cls, shared, personal, counts):
+        counts = np.asarray(counts)
+        if (counts.shape != (len(personal.inventory.groups),) or counts.dtype.kind not in 'iu'
+                or np.any(counts < 0)):
+            raise ValueError('Expected one nonnegative calibration count per IPA syllable')
+        # Every complete reading teaches the stop decision. The measured recipe
+        # gives it near-unit personal weight, independently of the next syllable.
+        support = np.append(counts.astype(np.float64), 10000.)
+        return cls(shared, personal, .30 + .70 * support / (support + 1.))
 
     def next_symbols(self, state):
         (left, x, a), (right, y, b) = [view.next_symbols(s) for view, s in zip(self.views, state, strict=True)]

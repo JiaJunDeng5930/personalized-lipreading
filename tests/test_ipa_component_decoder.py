@@ -9,7 +9,7 @@ from lip3d.ipa_component_decoder import IPAComponentDecoder, PairedPronunciation
 from lip3d.ipa_syllable_search import SyllableInventory
 
 
-@pytest.mark.parametrize('views', [1, 2, 3])
+@pytest.mark.parametrize('views', [1, 2, 3, 4])
 def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabifications(views):
     rng = torch.Generator().manual_seed(534)
     def rand(*shape):
@@ -44,13 +44,23 @@ def test_video_conditioned_flat_ipa_probability_includes_unproposed_syllabificat
         mixed, _, _ = dist.next_symbols(dist.start)
         product = np.sqrt(np.exp(left) * np.exp(right))
         np.testing.assert_allclose(np.exp(mixed), product / product.sum())
-    if views == 3:
+    if views >= 3:
         third = PronunciationDistribution(decoder, inventory, rand(5, width), torch.ones(5, dtype=torch.bool), .3)
         other, _, _ = third.next_symbols(third.start)
         dist = PairedPronunciationDistribution(dist, third, .35)
         combined, _, _ = dist.next_symbols(dist.start)
         expected = np.exp(.65 * mixed + .35 * other)
         np.testing.assert_allclose(np.exp(combined), expected / expected.sum())
+    if views == 4:
+        personal = PronunciationDistribution(decoder, inventory, rand(4, width), torch.ones(4, dtype=torch.bool), .3)
+        fitted, _, _ = personal.next_symbols(personal.start)
+        with pytest.raises(ValueError, match='calibration count'):
+            PairedPronunciationDistribution.from_calibration_counts(dist, personal, [0, -1, 3])
+        dist = PairedPronunciationDistribution.from_calibration_counts(dist, personal, [0, 1, 3])
+        pooled, _, _ = dist.next_symbols(dist.start)
+        weights = np.array([.30, .65, .825, 1. - .70 / 10001.])
+        expected = np.exp((1. - weights) * combined + weights * fitted)
+        np.testing.assert_allclose(np.exp(pooled), expected / expected.sum())
     scores = dist.search(beam=128, top=128)
     mass = defaultdict(float)
     for path, score in scores.items():
