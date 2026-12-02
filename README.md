@@ -6,7 +6,9 @@
 
 给一位新人录下几分钟指定朗读，模型就可以用这些录像做个人校准。识别另一段录像时，两个视觉编码器从同一原片读取嘴部运动，输出整句 IPA 候选和概率。当前权重覆盖 398 个普通话音节，采用不标词汇声调的宽式 IPA。数据准备、校准、预测及概率复算的命令见[本地开发指南](docs/development.md#从视频直接预测普通话-ipa)。
 
-在六位未见说话人的盲测中，每人先读约两分半钟指定材料，再识别各自另外 20 段录像。120 段查询均返回了首选 IPA。在同样的 14,391 个参考音素上，原模型错了 4,511 个（31.35%），当前模型错了 3,030 个（21.05%）。要让这批录像的错误率低于 10%，还需少错至少 1,591 个音素。[盲测结果与逐人计数](docs/adr/0048-video-conditioned-ipa-syllable-history.md#frozen-evaluation-after-enrollment-from-raw-video)
+在六位未见说话人的盲测中，每人先读约两分半钟指定材料，再识别各自另外 20 段录像。120 段查询均返回了首选 IPA。在同样的 14,391 个参考音素上，原模型错了 4,511 个（31.35%），合并三路视觉输入后错了 3,030 个（21.05%）。[盲测结果与逐人计数](docs/adr/0048-video-conditioned-ipa-syllable-history.md#frozen-evaluation-after-enrollment-from-raw-video)
+
+揭盲后，在相同视频上复测了按校准读材中音节出现次数调整个人模型权重的方法。四位说话人改善，两位略有退步，合计少错 71 个，降至 **2,959 / 14,391（20.56%）**。要让这批录像的首选 IPA 错误率低于 10%，还需少错至少 1,520 个音素。[校准读材加权复测](docs/adr/0048-video-conditioned-ipa-syllable-history.md#personal-evidence-for-a-sparsely-observed-syllable)
 
 此前，两位开发说话人使用历史保存的个人参数，在 40 段查询上得到 662 / 4,495（14.73%）。个人参数的拟合方法也影响识别。例如在开发说话人 158 的 20 段录像上，历史个人参数给出 347 / 2,315，重新拟合主编码器的个人参数后给出 405 / 2,315。[开发集实验](docs/adr/0048-video-conditioned-ipa-syllable-history.md#independent-mandarin-visual-encoder)
 

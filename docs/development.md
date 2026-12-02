@@ -80,6 +80,8 @@ python scripts/duration_ipa.py component-predict --backbone "$backbone" \
 
 用 `component-score` 对保存的三路观测重新计算任意 IPA 序列的概率时，传入相同的 `--cnvsrc-model` 和 `--cnvsrc-personal`，再指定 `--posterior` 和 `--units`。
 
+要让识别器利用新人在校准时实际读过的音节，在上述三路预测命令中加入 `--calibration-readings "$known"`，并把结果写入 `--output "$out/three-views-calibrated"`。这里使用拟合这位说话人时的同一份已知读材。读得越多的音节，个人模型在预测该音节时占的权重越高。每段查询保存的后验包含这些计数，之后仍可用同一条 `component-score` 命令复算概率。
+
 ## 复跑中文 v0.10 基线
 
 这一流程使用项目目录中已有的训练状态、三维运动和权重。基座用指定朗读的已对齐音素目标做个人适配。查询清单只提供样本身份和运动文件等元数据，参考文字只在评分时读取。

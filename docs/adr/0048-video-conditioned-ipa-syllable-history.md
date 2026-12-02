@@ -178,6 +178,26 @@ available ViSpeR crop. The independent visual features can be shared by its two
 readouts. `component-score` reconstructs the distribution from that
 posterior and the corresponding checkpoints.
 
+After the six-speaker references had been opened, we applied the rule selected
+on the two development speakers to the same 120 query videos and retained all
+120 predictions. Both methods used the same personal parameters, three visual
+inputs, beam of eight, and up to eight completed paths for IPA rescoring.
+
+| Speaker | Reference phones | Ordinary enrollment | Weighted by known syllable counts |
+| --- | ---: | ---: | ---: |
+| 027 | 2,739 | 608 | 593 |
+| 040 | 2,143 | 621 | 630 |
+| 190 | 2,404 | 342 | 330 |
+| 018 | 2,263 | 436 | 423 |
+| 165 | 2,572 | 461 | 419 |
+| 185 | 2,270 | 562 | 564 |
+| All six | 14,391 | 3,030 (21.05%) | 2,959 (20.56%) |
+
+The weighted predictions contained 1,955 substitutions, 610 deletions and
+394 insertions. Speaker 165 contributed 42 of the 71 fewer edits. The two
+three-person cohorts gave 1,553/7,286 and 1,406/7,105 respectively.
+[Paired counts and prediction hashes](../evaluations/mandarin-ipa-six-speakers.json)
+
 ## Which reference phones the saved hypotheses cover
 
 After scoring the six speakers, we checked whether choosing differently among
@@ -196,6 +216,15 @@ phone alternatives or different alignments to close that gap. Choosing the
 most heavily supported alternative at each position without the reference
 gave 2,977 errors (20.69%). The full counts for each set of hypotheses are
 in the [six-speaker evaluation](../evaluations/mandarin-ipa-six-speakers.json).
+
+Several paths through the four sets of hypotheses attain the same 1,593
+edits. Among these we chose the path with the greatest product of the
+observed support for its local choices. It had 964 substitutions, 410
+deletions and 219 insertions. Substitutions or deletions affected 853 of
+5,393 reference syllables. Of those 853, 597 retained at least one reference
+phone and 256 lost or replaced every phone. In 530 cases an adjacent syllable
+also contained an error. This breakdown uses the reference
+to locate the gaps left by the existing visual predictions.
 
 ## Timing the known readings from audio
 

@@ -223,6 +223,136 @@
         0.2,
         0.1
       ]
+    },
+    "minimum_edit_decomposition": {
+      "across_optimal_paths": {
+        "phones": 14391,
+        "errors": 1593,
+        "replace_max": 1146,
+        "replace_min": 796,
+        "delete_max": 538,
+        "delete_min": 274,
+        "insert_max": 270,
+        "insert_min": 170
+      },
+      "tie_break": "Among paths with the fewest edits, maximize the product of column support.",
+      "operations": {
+        "replace": 964,
+        "delete": 410,
+        "insert": 219
+      },
+      "reference_syllables": {
+        "total": 5393,
+        "with_reference_edits": 853,
+        "wholly_changed": 256,
+        "partly_preserved": 597,
+        "wholly_deleted": 60,
+        "reference_edits_in_wholly_changed_syllables": 605,
+        "reference_edits_in_partly_preserved_syllables": 769,
+        "adjacent_to_another_damaged_syllable": 530
+      },
+      "recording_level_sha256": "6473e475c76b1a15b74942e6579fc08cf5fc9cf7792af7f5fc6063e17be39972"
+    }
+  },
+  "enrollment_weighting_after_unsealing": {
+    "rule": "Personal weight for a syllable with n known observations is 0.30 + 0.70 * n / (n + 1).",
+    "selection": "Previously opened speakers 158 and 019. The paired six-speaker evaluation followed unsealing.",
+    "source_sha256": "f48622ff9b00d411c7ee3ac7d1fc0430c9fb43ec215940de07f303a50f74de6c",
+    "independent_sha256": "69b1e100abef50a65e2b89aa20325083080353d708000f093f8745ce9e01a613",
+    "plan_sha256": "bd7a5a8d6c5b0c29f4f4ace59f7deefcd29f7a2b6f9c0fa4b6eeb559b01c8bb1",
+    "beam": 8,
+    "top": 8,
+    "cohorts": [
+      {
+        "substitutions": 999,
+        "deletions": 315,
+        "insertions": 239,
+        "errors": 1553,
+        "reference_units": 7286,
+        "failed_predictions": 0,
+        "missing_predictions": 0,
+        "queries": 60,
+        "reference_sha256": "aaf119584da6919d8c1a0795c19ba66c999868c4e609423da8cd087f6fbbf058",
+        "predictions_sha256": "1d33eea8fd483c731ba1d81d40a7516610a8eecb8ca10f1f01857239ae41dace"
+      },
+      {
+        "substitutions": 956,
+        "deletions": 295,
+        "insertions": 155,
+        "errors": 1406,
+        "reference_units": 7105,
+        "failed_predictions": 0,
+        "missing_predictions": 0,
+        "queries": 60,
+        "reference_sha256": "f976813ebfaf4c99001022b5eae8d64b98ebaa24061b5dd28f85ec205b08bda7",
+        "predictions_sha256": "41f7387cac0bb5026b2d8f4c44b0c5c24c97e89321c43905af43df6c3a4b1590"
+      }
+    ],
+    "speakers": {
+      "018": {
+        "recordings": 20,
+        "ordinary": 436,
+        "weighted": 423,
+        "reference_phones": 2263,
+        "fewer_errors": 6,
+        "same_errors": 10,
+        "more_errors": 4
+      },
+      "027": {
+        "recordings": 20,
+        "ordinary": 608,
+        "weighted": 593,
+        "reference_phones": 2739,
+        "fewer_errors": 8,
+        "same_errors": 7,
+        "more_errors": 5
+      },
+      "040": {
+        "recordings": 20,
+        "ordinary": 621,
+        "weighted": 630,
+        "reference_phones": 2143,
+        "fewer_errors": 6,
+        "same_errors": 6,
+        "more_errors": 8
+      },
+      "165": {
+        "recordings": 20,
+        "ordinary": 461,
+        "weighted": 419,
+        "reference_phones": 2572,
+        "fewer_errors": 11,
+        "same_errors": 7,
+        "more_errors": 2
+      },
+      "185": {
+        "recordings": 20,
+        "ordinary": 562,
+        "weighted": 564,
+        "reference_phones": 2270,
+        "fewer_errors": 7,
+        "same_errors": 6,
+        "more_errors": 7
+      },
+      "190": {
+        "recordings": 20,
+        "ordinary": 342,
+        "weighted": 330,
+        "reference_phones": 2404,
+        "fewer_errors": 6,
+        "same_errors": 11,
+        "more_errors": 3
+      }
+    },
+    "pooled": {
+      "substitutions": 1955,
+      "deletions": 610,
+      "insertions": 394,
+      "errors": 2959,
+      "reference_units": 14391,
+      "failed_predictions": 0,
+      "missing_predictions": 0,
+      "queries": 120
     }
   }
 }
