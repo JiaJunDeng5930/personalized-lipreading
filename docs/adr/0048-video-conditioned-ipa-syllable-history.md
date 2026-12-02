@@ -177,3 +177,33 @@ posterior includes the counts and the shared and personal encodings of each
 available ViSpeR crop. The independent visual features can be shared by its two
 readouts. `component-score` reconstructs the distribution from that
 posterior and the corresponding checkpoints.
+
+## Which reference phones the saved hypotheses cover
+
+After scoring the six speakers, we checked whether choosing differently among
+the saved hypotheses could reach the 10% target. Selecting the best complete
+sequence with access to the reference gave 2,716 errors from the eight
+three-input predictions per recording. Adding the eight two-crop predictions,
+the eight single-crop predictions and the previous model's first prediction
+brought that minimum to 2,466 errors in 14,391 reference phones.
+
+We then aligned every hypothesis to the three-input model's first prediction.
+At each phone and each intervening gap we allowed any aligned alternative,
+including a deletion. The minimum edit distance through this graph was 1,593
+(11.07%) even when the reference selected each local alternative. The target
+on these recordings allows at most 1,439 errors. A decoder needs additional
+phone alternatives or different alignments to close that gap. Choosing the
+most heavily supported alternative at each position without the reference
+gave 2,977 errors (20.69%). The full counts for each set of hypotheses are
+in the [six-speaker evaluation](../evaluations/mandarin-ipa-six-speakers.json).
+
+## Timing the known readings from audio
+
+On the 40 open development recordings we replaced the timing of the known
+readings with acoustic measurements of Mandarin initials and finals. Query
+recognition used the same videos and the same three visual inputs.
+The resulting personal models made 402 errors on speaker 158 and 338 on
+speaker 019. Ordinary enrollment had given 401 and 339 respectively, for
+the same total of 740 in 4,495 reference phones. Holding the timed training
+loss fixed on speaker 158 gave 402 errors with either the earlier word
+intervals or the new phone intervals. We retained ordinary enrollment.

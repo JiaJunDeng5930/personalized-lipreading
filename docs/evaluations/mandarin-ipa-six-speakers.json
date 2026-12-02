@@ -155,5 +155,74 @@
       "missing_predictions": 0,
       "per": 0.21054825932874713
     }
+  },
+  "coverage_after_unsealing": {
+    "reference_phones": 14391,
+    "recordings": 120,
+    "alignment_anchor": "three-input first prediction",
+    "alignment": "minimum edit alignment of each saved hypothesis to the anchor, with a separate column for each anchor phone and each inter-phone insertion run",
+    "candidate_sources": [
+      "three-view top8",
+      "two-view top8",
+      "published-mouth top8",
+      "previous model top1"
+    ],
+    "by_cohort": {
+      "frozen": {
+        "reference": 7286,
+        "top1": 1571,
+        "three_view_whole_best": 1407,
+        "three_view_local_best": 1312,
+        "three_view_vote": 1569,
+        "three_and_pair_whole_best": 1311,
+        "three_and_pair_local_best": 1052,
+        "three_and_pair_vote": 1552,
+        "all_whole_best": 1281,
+        "all_local_best": 894,
+        "all_vote": 1544
+      },
+      "new-speakers": {
+        "reference": 7105,
+        "top1": 1459,
+        "three_view_whole_best": 1309,
+        "three_view_local_best": 1219,
+        "three_view_vote": 1464,
+        "three_and_pair_whole_best": 1216,
+        "three_and_pair_local_best": 929,
+        "three_and_pair_vote": 1459,
+        "all_whole_best": 1185,
+        "all_local_best": 699,
+        "all_vote": 1433
+      }
+    },
+    "total": {
+      "reference": 14391,
+      "top1": 3030,
+      "three_view_whole_best": 2716,
+      "three_view_local_best": 2531,
+      "three_view_vote": 3033,
+      "three_and_pair_whole_best": 2527,
+      "three_and_pair_local_best": 1981,
+      "three_and_pair_vote": 3011,
+      "all_whole_best": 2466,
+      "all_local_best": 1593,
+      "all_vote": 2977
+    },
+    "vote_weights": {
+      "within_each_source": "softmax of saved log probabilities over the retained candidates",
+      "three_view": [
+        1.0
+      ],
+      "three_and_pair": [
+        0.65,
+        0.35
+      ],
+      "all": [
+        0.4,
+        0.3,
+        0.2,
+        0.1
+      ]
+    }
   }
 }
