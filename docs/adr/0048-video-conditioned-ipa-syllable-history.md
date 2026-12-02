@@ -226,6 +226,17 @@ phone and 256 lost or replaced every phone. In 530 cases an adjacent syllable
 also contained an error. This breakdown uses the reference
 to locate the gaps left by the existing visual predictions.
 
+We also gave the same three-input model the correct preceding IPA before
+every next-syllable decision on all 120 recordings. Concatenating its first
+choices produced 2,560 errors in 14,391 phones (17.79%), down from 3,030
+with its own preceding predictions. The correct syllable ranked first at
+4,138 of 5,393 positions and among the first eight at 5,176 (95.98%).
+The model frequently assigned probability to the correct sound and still
+ranked another sound higher, even with the preceding pronunciation supplied.
+Both the reference prefix and the position count were available during this
+diagnosis. The per-speaker counts are in the
+[six-speaker evaluation](../evaluations/mandarin-ipa-six-speakers.json).
+
 ## Timing the known readings from audio
 
 On the 40 open development recordings we replaced the timing of the known
@@ -236,3 +247,24 @@ speaker 019. Ordinary enrollment had given 401 and 339 respectively, for
 the same total of 740 in 4,495 reference phones. Holding the timed training
 loss fixed on speaker 158 gave 402 errors with either the earlier word
 intervals or the new phone intervals. We retained ordinary enrollment.
+
+## Continuing source training on new recordings
+
+The ViSpeR encoder's upper six blocks and its decoder trained for one
+additional pass on 1,024 previously unused training videos and 256 replay
+videos. The independent Mandarin encoder kept its original weights.
+Fitting used all 1,280 recordings in 644 updates, took 8 min 32 s on the
+M5 CPU and reached 17.85 GiB of used system memory. The resulting source
+checkpoint has SHA-256
+`c9db0db8988ac150325dff22c3549c38aeb80dc52af53babf17113b2c982d3b3`.
+
+Each source was personalized on the same known readings. Both development
+speakers then supplied 20 different query videos, with all 40 first-choice
+predictions present in each comparison.
+
+| Visual source and enrollment | 158, 2,315 phones | 019, 2,180 phones | Both, 4,495 phones |
+| --- | ---: | ---: | ---: |
+| Original, ordinary | 401 | 339 | 740 (16.46%) |
+| Continued, ordinary | 406 | 311 | 717 (15.95%) |
+| Original, weighted by known syllables | 375 | 306 | 681 (15.15%) |
+| Continued, weighted by known syllables | 371 | 300 | 671 (14.93%) |

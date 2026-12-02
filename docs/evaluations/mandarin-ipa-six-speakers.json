@@ -354,5 +354,116 @@
       "missing_predictions": 0,
       "queries": 120
     }
+  },
+  "correct_preceding_ipa_after_unsealing": {
+    "procedure": "At each reference syllable the ordinary three-input model receives every preceding reference syllable and the same saved camera posterior. Append the highest-probability next syllable at each position and align that phone sequence to the full reference. Access to the query reference makes this a diagnostic.",
+    "observations_sha256": {
+      "018": "b0995446c2b7f686bf0b7fca2ca696a323610e7f45d96032382320992e18754f",
+      "027": "d595b41175d7e46b87746e94df862b2948014b6958ff8c4e4ce1ebac564796bb",
+      "040": "7a10ff1f2ffdcf0e63e8818060b303feec0bfff984e30235aee534efc83a877d",
+      "165": "bc74cc920545180512b6dedf8f206cd9067af76d833c8e192947e6c6891d0c8c",
+      "185": "3264d2e8e11d1cebed577e945b75cfc658ea76c347195c0e9bf2824e188de4e8",
+      "190": "807670fc1b0e7b81626eaac173720ec53c74a6c9dd6ff537d555f4b5f9863255"
+    },
+    "totals": {
+      "recordings": 120,
+      "phones": 14391,
+      "syllables": 5393,
+      "free": 3030,
+      "top1": 4138,
+      "top4": 4953,
+      "top8": 5176,
+      "stopped_early": 1,
+      "local_edits": 2623,
+      "best_of_eight_edits": 347,
+      "correct_ends": 120,
+      "aligned_edits": 2560
+    },
+    "speakers": {
+      "018": {
+        "recordings": 20,
+        "phones": 2263,
+        "syllables": 859,
+        "free": 436,
+        "top1": 680,
+        "top4": 795,
+        "top8": 827,
+        "stopped_early": 0,
+        "local_edits": 375,
+        "best_of_eight_edits": 51,
+        "correct_ends": 20,
+        "aligned_edits": 367
+      },
+      "027": {
+        "recordings": 20,
+        "phones": 2739,
+        "syllables": 1007,
+        "free": 608,
+        "top1": 808,
+        "top4": 940,
+        "top8": 973,
+        "stopped_early": 0,
+        "local_edits": 468,
+        "best_of_eight_edits": 59,
+        "correct_ends": 20,
+        "aligned_edits": 449
+      },
+      "040": {
+        "recordings": 20,
+        "phones": 2143,
+        "syllables": 817,
+        "free": 621,
+        "top1": 566,
+        "top4": 713,
+        "top8": 762,
+        "stopped_early": 1,
+        "local_edits": 537,
+        "best_of_eight_edits": 78,
+        "correct_ends": 20,
+        "aligned_edits": 524
+      },
+      "165": {
+        "recordings": 20,
+        "phones": 2572,
+        "syllables": 973,
+        "free": 461,
+        "top1": 777,
+        "top4": 905,
+        "top8": 944,
+        "stopped_early": 0,
+        "local_edits": 415,
+        "best_of_eight_edits": 55,
+        "correct_ends": 20,
+        "aligned_edits": 404
+      },
+      "185": {
+        "recordings": 20,
+        "phones": 2270,
+        "syllables": 845,
+        "free": 562,
+        "top1": 574,
+        "top4": 749,
+        "top8": 794,
+        "stopped_early": 0,
+        "local_edits": 519,
+        "best_of_eight_edits": 77,
+        "correct_ends": 20,
+        "aligned_edits": 509
+      },
+      "190": {
+        "recordings": 20,
+        "phones": 2404,
+        "syllables": 892,
+        "free": 342,
+        "top1": 733,
+        "top4": 851,
+        "top8": 876,
+        "stopped_early": 0,
+        "local_edits": 309,
+        "best_of_eight_edits": 27,
+        "correct_ends": 20,
+        "aligned_edits": 307
+      }
+    }
   }
 }
